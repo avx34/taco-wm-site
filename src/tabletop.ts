@@ -119,13 +119,13 @@ function frameAt(time: number) {
   return { index, phase, tip, objects, divider, lids, active, closed: !!active && phase >= contact && phase < placementFraction };
 }
 
-export function createTabletopScene(canvas: HTMLCanvasElement) {
+export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = window.devicePixelRatio) {
+  const scale = Math.min(2, Math.max(1, pixelRatio));
+  canvas.width = tabletopWidth * scale;
+  canvas.height = tabletopHeight * scale;
   const context = canvas.getContext('2d');
   if (!context) return (_time: number) => {};
   const ctx = context;
-  const scale = Math.min(2, Math.max(1, window.devicePixelRatio));
-  canvas.width = tabletopWidth * scale;
-  canvas.height = tabletopHeight * scale;
   ctx.scale(scale, scale);
 
   function outline(points: Point[]) {

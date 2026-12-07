@@ -1,17 +1,18 @@
 import './styles.css';
 import { createTabletopScene } from './tabletop';
+import { intervalCost, intervals, keyframes, memoryState, prefixTokens, recallStep, strategies } from './tabletop-memory';
 import { clearViewStep, placedCount, revealMoment, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing #app root element.');
 
-const methods = ['Full History', 'Sliding Window', 'SKIM'];
 const lastStage = tabletopBeats.length - 1;
 const stageUnits = 100;
 const endOfTimeline = tabletopBeats.length * stageUnits;
 const stageDuration = 3600;
-const recallStep = 7;
-const windowSize = 3;
+const phaseTime = (step: number) => (step * stageDuration / 1000).toFixed(1);
+const intervalTime = (first: number, end: number) => `${phaseTime(first)}–${phaseTime(end)} s`;
+const labels = { pending: 'Pending', current: 'Current', kept: 'Available', dropped: 'Dropped' };
 
 const groups = [
   { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
@@ -73,20 +74,57 @@ root.innerHTML = `
         ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
       </div>
       <div id="stage" aria-live="polite"></div>
-        <div class="memory-tracks" aria-label="Memory retained by each strategy">
-          ${methods.map((name, index) => `
-            <div class="memory-lane" data-lane="${index}">
-              <h3>${name}</h3>
-              <div class="memory-road" aria-hidden="true">
-                <div class="memory-road-fill"></div><div class="memory-marker"></div>
-              </div>
-              <ul class="memory-records">${tabletopBeats.map(({record}, i) => `
-                <li ${i === 0 ? 'class="cue"' : ''}>${record}<span class="record-state"></span></li>
-              `).join('')}</ul>
-              <p class="lane-outcome" aria-live="polite"></p>
-            </div>`).join('')}
-        </div>
-        <p class="timeline-note">Illustrative tabletop replay. The scene follows SKIM; the lanes show how Full History and Sliding Window handle the same records.</p>
+        <section class="memory-inspector" aria-labelledby="memory-title">
+          <h3 id="memory-title">Which records are in context?</h3>
+          <p id="memory-stage" aria-live="polite"></p>
+          <p>Select a keyframe to inspect it. The current observation is included in all three strategies.</p>
+          <div class="memory-scroll" role="region" aria-label="Keyframe comparison, scroll horizontally on small screens" tabindex="0">
+            <table class="memory-matrix">
+              <thead><tr><th scope="col">Strategy</th>
+                ${keyframes.map(({ title }, index) => `
+                  <th scope="col"><button type="button" class="frame-button" data-frame="${index}" aria-pressed="false">
+                    <img data-thumb="${index}" alt="" width="104" height="61">
+                    <span>${title}</span>
+                  </button></th>
+                `).join('')}
+              </tr></thead>
+              <tbody>${strategies.map((method, index) => `
+                <tr data-lane="${index}">
+                  <th scope="row">${method}</th>
+                  ${keyframes.map(() => '<td class="memory-cell"></td>').join('')}
+                </tr>`).join('')}</tbody>
+            </table>
+          </div>
+          <figure class="frame-preview">
+            <div class="frame-screen"><img id="memory-image" alt="" width="${tabletopWidth}" height="${tabletopHeight}">
+              <span id="frame-focus" aria-hidden="true"></span>
+            </div>
+            <figcaption>
+              <span class="counter" id="frame-time"></span>
+              <strong id="frame-title"></strong>
+              <p id="frame-detail"></p>
+              <ul id="memory-status"></ul>
+            </figcaption>
+          </figure>
+        </section>
+        <section class="interval-cost" aria-labelledby="cost-title">
+          <h3 id="cost-title">Estimated compute by interval</h3>
+          <div class="controls cost-controls" aria-label="Replay interval">
+            ${intervals.map((interval, index) => `<button type="button" data-interval="${index}" aria-pressed="false">
+              ${interval.name} <span>${intervalTime(interval.first, interval.end)}</span>
+            </button>`).join('')}
+          </div>
+          <p id="cost-summary" aria-live="polite"></p>
+          <table class="cost-table">
+            <thead><tr><th scope="col">Strategy</th><th scope="col">Input tokens</th><th scope="col">Attention work (proxy)</th></tr></thead>
+            <tbody id="cost-rows"></tbody>
+          </table>
+          <details class="cost-method"><summary>How the estimate is calculated</summary>
+            <p>Each stage makes one hypothetical model request. Each request includes a ${prefixTokens}-token shared prompt plus its available records. The routing rule is budgeted at 48 tokens; each illustrated visual record uses 192–224 tokens. Input tokens are summed over the selected interval.</p>
+            <p>Attention work sums <code>n × (n + 1) / 2</code> token pairs per request for dense causal attention at input length <code>n</code>. This estimate assumes no cache reuse and excludes generation and tool calls. It does not report measured FLOPs, latency, or experiment results.</p>
+          </details>
+        </section>
+        <p class="timeline-note">Illustrative replay and compute estimates. The scene follows SKIM; the comparison applies three retention rules to the same records.</p>
       </div>
     </div></section>
     <section class="shell section" id="method">
@@ -138,34 +176,100 @@ const drawTabletop = createTabletopScene(root.querySelector<HTMLCanvasElement>('
 const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
 const robotMemory = root.querySelector<HTMLElement>('#robot-memory')!;
 const sortCount = root.querySelector<HTMLElement>('#sort-count')!;
-const lanes = root.querySelectorAll<HTMLDivElement>('[data-lane]');
-const finalOutcomes = [
-  'Finds the earlier routing rule in the full log.',
-  'The cylinder is visible, but its destination has left the window.',
-  'Recalls Cylinder → C from the retained routing rule.',
-];
+const memoryStage = root.querySelector<HTMLElement>('#memory-stage')!;
+const memoryImage = root.querySelector<HTMLImageElement>('#memory-image')!;
+const frameFocus = root.querySelector<HTMLElement>('#frame-focus')!;
+const frameTime = root.querySelector<HTMLElement>('#frame-time')!;
+const frameTitle = root.querySelector<HTMLElement>('#frame-title')!;
+const frameDetail = root.querySelector<HTMLElement>('#frame-detail')!;
+const memoryStatus = root.querySelector<HTMLUListElement>('#memory-status')!;
+const frameButtons = root.querySelectorAll<HTMLButtonElement>('[data-frame]');
+const lanes = root.querySelectorAll<HTMLTableRowElement>('[data-lane]');
+const intervalButtons = root.querySelectorAll<HTMLButtonElement>('[data-interval]');
+const costSummary = root.querySelector<HTMLElement>('#cost-summary')!;
+const costRows = root.querySelector<HTMLTableSectionElement>('#cost-rows')!;
+
+const snapshot = document.createElement('canvas');
+const renderSnapshot = createTabletopScene(snapshot, 1);
+const snapshotContext = snapshot.getContext('2d');
+const images = keyframes.map((frame, index) => {
+  renderSnapshot(index);
+  if (index === 0 && snapshotContext) {
+    snapshotContext.fillStyle = '#101617';
+    snapshotContext.fillRect(42, 36, 327, 56);
+    snapshotContext.font = '600 15px monospace';
+    snapshotContext.fillStyle = '#68d4d2';
+    snapshotContext.fillText('Ring → A · Cube → B · Cylinder → C', 54, 70);
+  }
+  const full = snapshot.toDataURL();
+  const thumbnail = document.createElement('canvas');
+  thumbnail.width = 208;
+  thumbnail.height = 122;
+  const cropWidth = Math.round(snapshot.width * .46);
+  const cropHeight = Math.round(cropWidth * thumbnail.height / thumbnail.width);
+  const x = Math.max(0, Math.min(snapshot.width - cropWidth, snapshot.width * frame.focus[0] / 100 - cropWidth / 2));
+  const y = Math.max(0, Math.min(snapshot.height - cropHeight, snapshot.height * frame.focus[1] / 100 - cropHeight / 2));
+  thumbnail.getContext('2d')?.drawImage(snapshot, x, y, cropWidth, cropHeight, 0, 0, thumbnail.width, thumbnail.height);
+  return { full, thumbnail: thumbnail.toDataURL() };
+});
+
+function selectFrame(record: number, step: number) {
+  const frame = keyframes[record];
+  memoryImage.src = images[record].full;
+  memoryImage.alt = frame.detail;
+  frameFocus.style.left = `${frame.focus[0]}%`;
+  frameFocus.style.top = `${frame.focus[1]}%`;
+  frameFocus.classList.toggle('rule-focus', record === 0);
+  frameTime.textContent = `${phaseTime(record)} s · ${frame.tokens} illustrative tokens`;
+  frameTitle.textContent = frame.title;
+  frameDetail.textContent = frame.detail;
+  memoryStatus.innerHTML = strategies.map((method, index) => {
+    const state = memoryState(index, step, record);
+    return `<li data-state="${state}">${method} <strong>${labels[state]}</strong></li>`;
+  }).join('');
+  frameButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === record)));
+}
+
+function renderMemory(step: number) {
+  memoryStage.textContent = `At ${phaseTime(step)} s · ${tabletopBeats[step].name}`
+    + (step >= recallStep ? ' · The routing rule remains available to Full History and SKIM.' : '');
+  frameButtons.forEach((button, index) => {
+    const pending = index > step;
+    const thumbnail = button.querySelector('img')!;
+    button.disabled = pending;
+    thumbnail.hidden = pending;
+    if (!pending && !thumbnail.hasAttribute('src')) thumbnail.src = images[index].thumbnail;
+  });
+  lanes.forEach((lane, method) => {
+    lane.querySelectorAll<HTMLTableCellElement>('td').forEach((cell, record) => {
+      const state = memoryState(method, step, record);
+      cell.dataset.state = state;
+      cell.textContent = labels[state];
+    });
+  });
+  selectFrame(step >= recallStep ? 0 : step, step);
+}
+
+let shownInterval = -1;
+function renderCosts(step: number) {
+  const index = intervals.findIndex(({ first, end }) => step >= first && step < end);
+  if (index === shownInterval) return;
+  shownInterval = index;
+  const { first, end } = intervals[index];
+  intervalButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
+  costSummary.textContent = `${intervalTime(first, end)} · ${end - first} hypothetical requests · illustrative estimate`;
+  const totals = strategies.map((_, method) => intervalCost(method, first, end));
+  costRows.innerHTML = totals.map(({ tokens, pairs }, method) => `
+    <tr><th scope="row">${strategies[method]}</th>
+      <td><span>${tokens.toLocaleString('en-US')}</span><span class="cost-meter" aria-hidden="true"><i style="width:${tokens / totals[0].tokens * 100}%"></i></span></td>
+      <td>${(pairs / 1_000_000).toFixed(2)}M <small>pairs</small></td>
+    </tr>`).join('');
+}
 
 function renderStage(index: number) {
-  const step = tabletopBeats[index];
-  stagePanel.textContent = step.explanation;
-
-
-  lanes.forEach((lane, laneIndex) => {
-    let retainedCount = 0;
-    lane.querySelectorAll<HTMLLIElement>('li').forEach((record, recordIndex) => {
-      const recent = recordIndex > index - windowSize;
-      const kept = laneIndex === 0 || (laneIndex === 1 && recent)
-        || (laneIndex === 2 && (tabletopBeats[recordIndex].key || recordIndex === index));
-      const state = recordIndex > index ? 'Pending' : kept ? 'Kept' : 'Dropped';
-      if (state === 'Kept') retainedCount++;
-      record.dataset.state = state;
-      record.querySelector('span')!.textContent = state;
-    });
-    lane.querySelector('.lane-outcome')!.textContent = index >= recallStep
-      ? finalOutcomes[laneIndex]
-      : `${retainedCount} of ${index + 1} records retained`;
-    lane.dataset.result = index >= recallStep ? (laneIndex === 1 ? 'missing' : 'found') : '';
-  });
+  stagePanel.textContent = tabletopBeats[index].explanation;
+  renderMemory(index);
+  renderCosts(index);
 }
 
 const comparison = root.querySelector<HTMLDivElement>('#comparison')!;
@@ -184,7 +288,6 @@ const stageButtons = root.querySelectorAll<HTMLButtonElement>('[data-stage]');
 const stageRange = root.querySelector<HTMLInputElement>('#stage-range')!;
 const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
 const playButton = root.querySelector<HTMLButtonElement>('#play-stage')!;
-const timeline = root.querySelector<HTMLDivElement>('.timeline')!;
 const replayTime = root.querySelector<HTMLSpanElement>('#replay-time')!;
 const fullReplay = root.querySelector<HTMLButtonElement>('#full-replay')!;
 const player = root.querySelector<HTMLDivElement>('.tabletop-player')!;
@@ -208,7 +311,6 @@ function showPosition(next: number) {
   position = next;
   const index = Math.min(lastStage, Math.floor(next / stageUnits));
   stageRange.value = String(Math.round(next));
-  timeline.style.setProperty('--position', `${next / endOfTimeline * 100}%`);
   const seconds = Math.floor(next / stageUnits * stageDuration / 1000);
   const total = Math.floor(tabletopBeats.length * stageDuration / 1000);
   const clock = `0:${String(seconds).padStart(2, '0')} / 0:${total}`;
@@ -265,6 +367,14 @@ playButton.addEventListener('click', () => {
 
 stageRange.addEventListener('input', () => seekPosition(stageRange.valueAsNumber));
 stageButtons.forEach((button, index) => button.addEventListener('click', () => seekPosition(index * stageUnits)));
+
+frameButtons.forEach((button, index) => button.addEventListener('click', () => {
+  stopPlayback();
+  selectFrame(index, currentStage);
+}));
+intervalButtons.forEach((button, index) => button.addEventListener('click', () => {
+  seekPosition(intervals[index].first * stageUnits);
+}));
 
 const metricButtons = root.querySelectorAll<HTMLButtonElement>('[data-metric]');
 metricButtons.forEach(button => button.addEventListener('click', () => {
