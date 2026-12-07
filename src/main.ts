@@ -44,14 +44,14 @@ root.innerHTML = `
     </nav>
   </div></header>
   <main id="main">
-    <section class="hero shell" id="top" aria-labelledby="title">
+    <section class="hero" id="top" aria-labelledby="title"><div class="shell hero-inner">
       <div>
         <p class="eyebrow">Selective Key Information Management</p>
-        <h1 id="title">Selection,<br>Not Compression<span>.</span></h1>
-        <p class="subtitle">Adaptive Context Management for Embodied Agents in Long-Horizon Manipulation</p>
-        <p>Long-horizon manipulation does not need the whole history. It needs the right memory at the right decision.</p>
-        <div class="actions"><a class="button primary" href="#glance">Explore the approach <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
-        <details><summary>Abstract overview</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
+        <h1 id="title">SKIM<span>.</span></h1>
+        <p class="subtitle">Selection, Not Compression: Adaptive Context Management for Embodied Agents in Long-Horizon Manipulation</p>
+        <p class="insight">An early instruction can determine a late action. SKIM keeps that instruction available as the robot’s history grows.</p>
+        <div class="actions"><a class="button primary" href="#glance">Play the timeline <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
+        <details><summary>Abstract</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
       </div>
       <figure class="hero-figure">
         <figcaption>How SKIM builds the next context</figcaption>
@@ -60,17 +60,24 @@ root.innerHTML = `
         <div class="context-line"><span>03</span><div><small>Latest</small><strong>Current observation</strong></div></div>
         <p class="figure-note">Conceptual diagram</p>
       </figure>
-    </section>
+    </div></section>
     <section class="band" id="glance"><div class="shell section">
-      <p class="eyebrow">At a Glance</p><h2>What does the robot remember?</h2>
-      <p class="intro">Step through an illustrative tabletop task to see how three strategies handle the same growing history.</p>
-      <div class="controls" aria-label="Illustrative task stages">
+      <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
+      <p class="intro">The robot receives a placement instruction, moves several objects, then needs that instruction again. Play or drag through this illustrative sequence to see what each strategy carries forward.</p>
+      <div class="timeline panel">
+        <div class="timeline-row">
+          <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶</button>
+          <input id="stage-range" type="range" min="0" max="${decisions.length - 1}" value="0" aria-label="Task stage">
+          <span class="counter" id="stage-count">1 / ${decisions.length}</span>
+        </div>
+      <div class="controls stage-controls" aria-label="Illustrative task stages">
         ${decisions.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
       </div>
-      <div id="stage" aria-live="polite"></div>
+      <div id="stage" aria-live="polite"></div></div>
     </div></section>
     <section class="shell section" id="method">
-      <p class="eyebrow">Method</p><h2>From mixed history to usable context</h2>
+      <p class="eyebrow">Method</p><h2>Select the useful records. Keep the prefix stable.</h2>
+      <p class="intro">SKIM scores a mixed history, preserves the order of the selected records, and adjusts how much to keep as the task changes.</p>
       <div class="grid four">
         <article class="panel"><h3>Mixed History</h3><p>Collect visual history, plans, action feedback and experience as the task progresses.</p></article>
         <article class="panel"><h3>Select</h3><p>Score records within each modality and retain the smallest ranked subset that reaches the relevance coverage threshold.</p></article>
@@ -86,7 +93,7 @@ root.innerHTML = `
       </div>
     </div></section>
     <section class="shell section" id="context">
-      <p class="eyebrow">Context Consumption</p><h2>One tabletop task, two context costs</h2>
+      <p class="eyebrow">Context Consumption</p><h2>How much context does one tabletop task use?</h2>
       <p class="intro">Organize Tabletop / 12-Object Arrangement. Approximate totals reported in the project README. Per-step traces, retained-record counts and episode identifiers are pending.</p>
       <div class="controls" aria-label="Comparison metric">
         <button type="button" data-metric="tokens" aria-pressed="true">Input tokens</button>
@@ -95,7 +102,7 @@ root.innerHTML = `
       <div id="comparison" class="panel bars" aria-live="polite"></div>
     </section>
     <section class="band" id="results"><div class="shell section">
-      <p class="eyebrow">Results</p><h2>Simulation and real-world results</h2>
+      <p class="eyebrow">Results</p><h2>Less context, higher task success.</h2>
       <p class="intro">Aggregate values reported in the project README. Original figures, full tables and ablations are pending.</p>
       <div class="grid two">${groups.map(group => `
         <article class="panel results"><h3>${group.title}</h3>
@@ -136,10 +143,49 @@ function renderComparison(metric: Metric) {
 }
 
 const stageButtons = root.querySelectorAll<HTMLButtonElement>('[data-stage]');
-stageButtons.forEach((button, index) => button.addEventListener('click', () => {
-  stageButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+const stageRange = root.querySelector<HTMLInputElement>('#stage-range')!;
+const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
+const playButton = root.querySelector<HTMLButtonElement>('#play-stage')!;
+let currentStage = 0;
+let playback: number | undefined;
+
+function showStage(index: number) {
+  currentStage = index;
+  stageRange.value = String(index);
+  stageRange.setAttribute('aria-valuetext', decisions[index].name);
+  stageCount.textContent = `${index + 1} / ${decisions.length}`;
+  stageButtons.forEach((button, position) => button.setAttribute('aria-pressed', String(position === index)));
   renderStage(index);
-}));
+}
+
+function stopPlayback() {
+  window.clearInterval(playback);
+  playback = undefined;
+  playButton.textContent = '▶';
+  playButton.setAttribute('aria-label', currentStage === decisions.length - 1 ? 'Replay timeline' : 'Play timeline');
+}
+
+function seekStage(index: number) {
+  showStage(index);
+  stopPlayback();
+}
+
+playButton.addEventListener('click', () => {
+  if (playback !== undefined) {
+    stopPlayback();
+    return;
+  }
+  if (currentStage === decisions.length - 1) showStage(0);
+  playButton.textContent = '❚❚';
+  playButton.setAttribute('aria-label', 'Pause timeline');
+  playback = window.setInterval(() => {
+    showStage(currentStage + 1);
+    if (currentStage === decisions.length - 1) stopPlayback();
+  }, 1600);
+});
+
+stageRange.addEventListener('input', () => seekStage(stageRange.valueAsNumber));
+stageButtons.forEach((button, index) => button.addEventListener('click', () => seekStage(index)));
 
 const metricButtons = root.querySelectorAll<HTMLButtonElement>('[data-metric]');
 metricButtons.forEach(button => button.addEventListener('click', () => {
@@ -147,5 +193,5 @@ metricButtons.forEach(button => button.addEventListener('click', () => {
   renderComparison(button.dataset.metric === 'latency' ? 'latency' : 'tokens');
 }));
 
-renderStage(0);
+showStage(0);
 renderComparison('tokens');
