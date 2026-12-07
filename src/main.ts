@@ -1,43 +1,18 @@
 import './styles.css';
 import { createTabletopScene } from './tabletop';
+import { clearViewStep, placedCount, revealMoment, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing #app root element.');
 
-const decisions = [
-  {
-    name: 'Observe',
-    explanation: 'The robot receives a placement instruction before it moves.',
-    action: 'Surveying the tabletop',
-    memory: '“Place the marked block in Tray A.”',
-    states: ['All observations are retained.', 'The placement instruction is still recent.', 'The placement instruction is retained with the current view.'],
-  },
-  {
-    name: 'Manipulate',
-    explanation: 'The robot moves the block to staging. New views and action feedback enter its history.',
-    action: 'Moving the block to staging',
-    memory: 'New views and action feedback arrive.',
-    states: ['Repeated observations accumulate alongside useful cues.', 'Recent views and feedback take up the available window.', 'The instruction and useful feedback survive selection.'],
-  },
-  {
-    name: 'Decide',
-    explanation: 'Both trays are empty. With SKIM, the robot can recover the placement instruction and choose Tray A.',
-    action: 'Choosing a destination',
-    memory: 'Placement cue recalled · Tray A',
-    states: ['The instruction is available within the complete history.', 'The early instruction can fall outside the window.', 'The retained instruction is available alongside the current view.'],
-  },
-];
-
-const memoryTracks = [
-  { name: 'Full History', retained: [0, 1, 2, 3, 4] },
-  { name: 'Sliding Window', retained: [] },
-  { name: 'SKIM', retained: [0, 3, 4] },
-];
-const memoryRecords = ['Placement cue', 'Scene view', 'Repeated view', 'Action feedback', 'New observation'];
-const lastStage = decisions.length - 1;
+const methods = ['Full History', 'Sliding Window', 'SKIM'];
+const lastStage = tabletopBeats.length - 1;
 const stageUnits = 100;
-const endOfTimeline = decisions.length * stageUnits;
-const stageDuration = 2350;
+const endOfTimeline = tabletopBeats.length * stageUnits;
+const stageDuration = 3600;
+const recallStep = 7;
+const windowSize = 3;
+
 const groups = [
   { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
   { title: 'Real world', numbers: [['−71.9%', 'Input tokens'], ['−52.5%', 'Latency'], ['69.7% → 85.0%', 'Success rate']] },
@@ -76,35 +51,36 @@ root.innerHTML = `
     </div></section>
     <section class="band" id="glance"><div class="shell section">
       <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-      <p class="intro">A marked block needs to go in Tray A. Can the robot still recover that instruction after moving the block to staging? Play or drag the timeline to follow the action and memory together.</p>
+      <p class="intro">Sort three objects into three containers. Open the lids, clear the camera’s view, then use an instruction from the start to place the newly visible object.</p>
       <div class="timeline panel">
         <div class="tabletop-player" aria-label="Illustrative tabletop replay">
           <div class="tabletop-screen">
-            <canvas id="tabletop-canvas" width="760" height="354" aria-hidden="true"></canvas>
-            <p class="tabletop-overlay tabletop-task"><span>Task</span>Place the marked block in Tray A.</p>
+            <canvas id="tabletop-canvas" width="${tabletopWidth}" height="${tabletopHeight}" aria-hidden="true"></canvas>
+            <p class="tabletop-overlay tabletop-task"><span>Task</span>Sort the ring, cube and cylinder into A, B and C.</p>
             <p class="tabletop-overlay tabletop-action"><span>Action</span><strong id="robot-action"></strong></p>
+            <p class="tabletop-overlay tabletop-count" id="sort-count">0 / 3 sorted</p>
             <p class="tabletop-overlay tabletop-memory"><span>SKIM context</span><strong id="robot-memory"></strong></p>
           </div>
           <div class="timeline-row">
             <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶ Play</button>
             <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
-            <span class="counter" id="replay-time" aria-hidden="true">0:00 / 0:07</span>
+            <span class="counter" id="replay-time" aria-hidden="true"></span>
             <button id="full-replay" class="replay-full" type="button" aria-label="Full screen" hidden>⛶</button>
           </div>
         </div>
       <div class="controls stage-controls" aria-label="Illustrative task stages">
-        <span class="counter" id="stage-count">1 / ${decisions.length}</span>
-        ${decisions.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
+        <span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span>
+        ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
       </div>
       <div id="stage" aria-live="polite"></div>
         <div class="memory-tracks" aria-label="Memory retained by each strategy">
-          ${memoryTracks.map(({name}, index) => `
+          ${methods.map((name, index) => `
             <div class="memory-lane" data-lane="${index}">
               <h3>${name}</h3>
               <div class="memory-road" aria-hidden="true">
                 <div class="memory-road-fill"></div><div class="memory-marker"></div>
               </div>
-              <ul class="memory-records">${memoryRecords.map((record, i) => `
+              <ul class="memory-records">${tabletopBeats.map(({record}, i) => `
                 <li ${i === 0 ? 'class="cue"' : ''}>${record}<span class="record-state"></span></li>
               `).join('')}</ul>
               <p class="lane-outcome" aria-live="polite"></p>
@@ -161,28 +137,34 @@ const stagePanel = root.querySelector<HTMLDivElement>('#stage')!;
 const drawTabletop = createTabletopScene(root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!);
 const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
 const robotMemory = root.querySelector<HTMLElement>('#robot-memory')!;
+const sortCount = root.querySelector<HTMLElement>('#sort-count')!;
 const lanes = root.querySelectorAll<HTMLDivElement>('[data-lane]');
-const availableRecords = [2, 4, memoryRecords.length];
-const decisionOutcomes = ['Tray A found in full history', 'Tray unclear · placement cue lost', 'Tray A identified from retained cue'];
+const finalOutcomes = [
+  'Finds the earlier routing rule in the full log.',
+  'The cylinder is visible, but its destination has left the window.',
+  'Recalls Cylinder → C from the retained routing rule.',
+];
 
 function renderStage(index: number) {
-  const step = decisions[index];
+  const step = tabletopBeats[index];
   stagePanel.textContent = step.explanation;
-  robotMemory.textContent = step.memory;
+
+
   lanes.forEach((lane, laneIndex) => {
-    const track = memoryTracks[laneIndex];
+    let retainedCount = 0;
     lane.querySelectorAll<HTMLLIElement>('li').forEach((record, recordIndex) => {
-      const arrived = recordIndex < availableRecords[index];
-      const retained = index === 0 || track.retained.includes(recordIndex)
-        || (laneIndex === 1 && recordIndex >= availableRecords[index] - 2);
-      const state = !arrived ? 'Pending' : retained ? 'Kept' : 'Dropped';
+      const recent = recordIndex > index - windowSize;
+      const kept = laneIndex === 0 || (laneIndex === 1 && recent)
+        || (laneIndex === 2 && (tabletopBeats[recordIndex].key || recordIndex === index));
+      const state = recordIndex > index ? 'Pending' : kept ? 'Kept' : 'Dropped';
+      if (state === 'Kept') retainedCount++;
       record.dataset.state = state;
       record.querySelector('span')!.textContent = state;
     });
-    lane.querySelector('.lane-outcome')!.textContent = index === lastStage
-      ? decisionOutcomes[laneIndex]
-      : step.states[laneIndex];
-    lane.dataset.result = index === lastStage ? (laneIndex === 1 ? 'missing' : 'found') : '';
+    lane.querySelector('.lane-outcome')!.textContent = index >= recallStep
+      ? finalOutcomes[laneIndex]
+      : `${retainedCount} of ${index + 1} records retained`;
+    lane.dataset.result = index >= recallStep ? (laneIndex === 1 ? 'missing' : 'found') : '';
   });
 }
 
@@ -228,18 +210,24 @@ function showPosition(next: number) {
   stageRange.value = String(Math.round(next));
   timeline.style.setProperty('--position', `${next / endOfTimeline * 100}%`);
   const seconds = Math.floor(next / stageUnits * stageDuration / 1000);
-  const total = Math.floor(decisions.length * stageDuration / 1000);
-  const clock = `0:${String(seconds).padStart(2, '0')} / 0:${String(total).padStart(2, '0')}`;
+  const total = Math.floor(tabletopBeats.length * stageDuration / 1000);
+  const clock = `0:${String(seconds).padStart(2, '0')} / 0:${total}`;
+  const count = `${placedCount(next / stageUnits)} / 3 sorted`;
+  if (sortCount.textContent !== count) sortCount.textContent = count;
   if (replayTime.textContent !== clock) replayTime.textContent = clock;
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
   drawTabletop(sceneTime);
-  const action = next === endOfTimeline ? 'Placed the block in Tray A' : decisions[index].action;
+  const memory = index === clearViewStep && sceneTime >= revealMoment
+    ? 'Camera view clear · cylinder revealed'
+    : tabletopBeats[index].memory;
+  if (robotMemory.textContent !== memory) robotMemory.textContent = memory;
+  const action = next === endOfTimeline ? 'Sorting complete · lids A and C closed' : tabletopBeats[index].action;
   if (robotAction.textContent !== action) robotAction.textContent = action;
   if (index === currentStage) return;
 
   currentStage = index;
-  stageRange.setAttribute('aria-valuetext', decisions[index].name);
-  stageCount.textContent = `${index + 1} / ${decisions.length}`;
+  stageRange.setAttribute('aria-valuetext', tabletopBeats[index].name);
+  stageCount.textContent = `${index + 1} / ${tabletopBeats.length}`;
   stageButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   renderStage(index);
 }

@@ -170,7 +170,7 @@ nav a:hover { color: var(--accent); background: #fdf3e7; text-decoration: none; 
   color: var(--instrument-text);
 }
 .tabletop-screen { position: relative; }
-.tabletop-screen canvas { display: block; width: 100%; height: auto; aspect-ratio: 760 / 354; }
+.tabletop-screen canvas { display: block; width: 100%; height: auto; aspect-ratio: 820 / 420; }
 .panel .tabletop-overlay {
   position: absolute;
   z-index: 1;
@@ -190,6 +190,7 @@ nav a:hover { color: var(--accent); background: #fdf3e7; text-decoration: none; 
 .tabletop-action { inset: .75rem .75rem auto auto; text-align: right; }
 .tabletop-action strong { color: var(--instrument-signal); }
 .tabletop-memory { inset: auto auto .75rem .75rem; }
+.tabletop-count { inset: auto .75rem .75rem auto; font-family: var(--mono); }
 .tabletop-memory strong { color: var(--instrument-signal); }
 .tabletop-player .timeline-row {
   display: grid;
@@ -220,5 +221,6 @@ nav a:hover { color: var(--accent); background: #fdf3e7; text-decoration: none; 
   .tabletop-screen { display: flex; flex-direction: column; }
   .panel .tabletop-overlay { position: static; max-width: none; padding: .4rem .65rem; border: 0; border-top: 1px solid var(--instrument-line); border-radius: 0; text-align: left; }
   .tabletop-task { order: -1; }
+  .tabletop-count { order: 2; }
   .tabletop-overlay span { display: inline; margin-right: .35rem; }
 }

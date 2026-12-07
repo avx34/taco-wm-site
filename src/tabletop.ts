@@ -1,21 +1,35 @@
+import { placementFraction, revealMoment, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
+
 type Point = readonly [number, number, number];
-type Pose = { tip: Point; block: Point; closed: boolean };
 type ScreenPoint = readonly [number, number];
+type ObjectName = 'ring' | 'cube' | 'cylinder';
+type Part = ObjectName | 'divider' | 'lidA' | 'lidC';
 
-const width = 760;
-const height = 354;
-const cubeHalf = .14;
-const pickup: Point = [-.64, cubeHalf, .71];
-const staging: Point = [.44, cubeHalf, .74];
-const target: Point = [1.43, cubeHalf, -.53];
-const alternate: Point = [1.63, cubeHalf, .72];
-const home: Point = [-1.18, .56, .60];
-const survey: Point = [-.78, .70, .18];
-const shoulder: Point = [-1.82, .51, -.31];
+const shoulder: Point = [-1.84, .56, -.41];
+const home: Point = [-1.14, .7, .39];
+const containers = {
+  A: [1.50, 0, -.98],
+  B: [1.74, 0, .08],
+  C: [1.45, 0, 1.18],
+} satisfies Record<string, Point>;
+const foot = { w: .34, d: .32, h: .22 };
+const openAngle = 1.87;
+const dividerStart: Point = [.27, 0, -.13];
+const dividerEnd: Point = [-.86, 0, -1.44];
+const objectStart = {
+  ring: [-.78, .085, .92],
+  cube: [.12, .13, 1.18],
+  cylinder: [.50, .13, -.55],
+} satisfies Record<ObjectName, Point>;
+const objectEnd = {
+  ring: [containers.A[0], .085, containers.A[2]],
+  cube: [containers.B[0], .13, containers.B[2]],
+  cylinder: [containers.C[0], .13, containers.C[2]],
+} satisfies Record<ObjectName, Point>;
 
-const palette = {
-  line: '#aab4bc', dim: '#555f68', grid: '#22292e', black: '#000',
-  signal: '#63d3d3', faintSignal: '#285a60', pale: '#e8edf0',
+const color = {
+  line: '#b1bcc4', dim: '#626d76', grid: '#222a2f', black: '#000',
+  teal: '#68d4d2', faintTeal: '#32696c', pale: '#e8edf0', panel: '#151d22',
 };
 
 const ease = (value: number) => {
@@ -28,29 +42,81 @@ const mix = (a: Point, b: Point, t: number): Point => [
   a[2] + (b[2] - a[2]) * t,
 ];
 const lift = ([x, y, z]: Point, amount: number): Point => [x, y + amount, z];
-const over = (p: Point): Point => lift(p, .19);
 const project = ([x, y, z]: Point): ScreenPoint => [
-  383 + 108 * x + 62 * z,
-  240 + 14 * x + 47 * z - 100 * y,
+  412 + 118 * x + 63 * z,
+  291 + 15 * x + 48 * z - 109 * y,
 ];
 
-function carry(a: Point, b: Point, t: number): Point {
-  return lift(mix(a, b, ease(t)), .43 * Math.sin(Math.PI * t));
+function lidTip(part: 'lidA' | 'lidC', angle: number): Point {
+  const [x, , z] = part === 'lidA' ? containers.A : containers.C;
+  return [x, foot.h + .10 + .59 * Math.sin(angle), z - foot.d + .59 * Math.cos(angle)];
 }
 
-function poseAt(time: number): Pose {
-  if (time < 1) return { tip: mix(home, survey, ease(time * 1.3)), block: pickup, closed: false };
-  if (time < 1.35) return { tip: mix(survey, over(pickup), ease((time - 1) / .35)), block: pickup, closed: false };
-  if (time < 1.82) {
-    const block = carry(pickup, staging, (time - 1.35) / .47);
-    return { tip: over(block), block, closed: true };
+function carry(a: Point, b: Point, t: number, height: number) {
+  return lift(mix(a, b, ease(t)), height * Math.sin(Math.PI * t));
+}
+
+type Job =
+  | { part: ObjectName | 'divider'; path: (progress: number) => Point; handle: number }
+  | { part: 'lidA' | 'lidC'; start: number; end: number };
+
+const jobs: readonly (Job | undefined)[] = [
+  undefined,
+  { part: 'lidA', start: 0, end: openAngle },
+  { part: 'ring', path: t => carry(objectStart.ring, objectEnd.ring, t, .57), handle: .13 },
+  { part: 'lidA', start: openAngle, end: 0 },
+  { part: 'cube', path: t => carry(objectStart.cube, objectEnd.cube, t, .61), handle: .15 },
+  { part: 'divider', path: t => carry(dividerStart, dividerEnd, t, .40), handle: .71 },
+  { part: 'lidC', start: 0, end: openAngle },
+  { part: 'cylinder', path: t => carry(objectStart.cylinder, objectEnd.cylinder, t, .63), handle: .14 },
+  { part: 'lidC', start: openAngle, end: 0 },
+];
+
+function hand(job: Job, progress: number): Point {
+  if ('path' in job) return lift(job.path(progress), job.handle);
+  return lidTip(job.part, job.start + (job.end - job.start) * ease(progress));
+}
+
+function frameAt(time: number) {
+  const index = Math.min(tabletopBeats.length - 1, Math.floor(time));
+  const phase = time - index;
+  const contact = .31;
+  const progress = Math.min(1, Math.max(0, (phase - contact) / (placementFraction - contact)));
+  const objects: Record<ObjectName, Point> = { ...objectStart };
+  let divider = dividerStart;
+  const lids = { lidA: 0, lidC: 0 };
+
+  for (let i = 1; i <= index; i++) {
+    const job = jobs[i]!;
+    const t = i === index ? progress : 1;
+    if ('path' in job) {
+      const location = job.path(t);
+      if (job.part === 'divider') divider = location;
+      else objects[job.part] = location;
+    } else {
+      lids[job.part] = job.start + (job.end - job.start) * ease(t);
+    }
   }
-  if (time < 2.2) return { tip: over(staging), block: staging, closed: true };
-  if (time < 2.85) {
-    const block = carry(staging, target, (time - 2.2) / .65);
-    return { tip: over(block), block, closed: true };
+
+  const active = jobs[index];
+  const previous = jobs[index - 1];
+  const rest = previous ? lift(hand(previous, 1), .24) : home;
+  const sweep: Point = [-.75, 1.04, .26];
+  let tip = mix(home, sweep, ease(phase));
+  if (active) {
+    const start = index === 1 ? sweep : rest;
+    if (phase < contact) {
+      const target = hand(active, 0);
+      tip = carry(start, target, phase / contact, .19);
+    } else if (phase < placementFraction) {
+      tip = hand(active, progress);
+    } else {
+      const placed = hand(active, 1);
+      tip = lift(placed, .24 * ease((phase - placementFraction) / (1 - placementFraction)));
+    }
   }
-  return { tip: mix(over(target), [.82, .76, -.31], ease((time - 2.85) / .15)), block: target, closed: false };
+
+  return { index, phase, tip, objects, divider, lids, active, closed: !!active && phase >= contact && phase < placementFraction };
 }
 
 export function createTabletopScene(canvas: HTMLCanvasElement) {
@@ -58,119 +124,161 @@ export function createTabletopScene(canvas: HTMLCanvasElement) {
   if (!context) return (_time: number) => {};
   const ctx = context;
   const scale = Math.min(2, Math.max(1, window.devicePixelRatio));
-  canvas.width = width * scale;
-  canvas.height = height * scale;
+  canvas.width = tabletopWidth * scale;
+  canvas.height = tabletopHeight * scale;
   ctx.scale(scale, scale);
 
-  function stroke(points: Point[], color: string, thickness = 1, dashed = false) {
+  function outline(points: Point[]) {
     ctx.beginPath();
     ctx.moveTo(...project(points[0]));
     for (const point of points.slice(1)) ctx.lineTo(...project(point));
+  }
+
+  function stroke(points: Point[], tone: string, thickness = 1, dashed = false) {
+    outline(points);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.lineWidth = thickness;
-    ctx.strokeStyle = color;
-    ctx.setLineDash(dashed ? [4, 6] : []);
+    ctx.strokeStyle = tone;
+    ctx.setLineDash(dashed ? [4, 5] : []);
     ctx.stroke();
     ctx.setLineDash([]);
   }
 
-  function ring(p: Point, radius: number, color: string) {
+  function surface(points: Point[], tone: string, fill: string) {
+    outline(points);
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    ctx.strokeStyle = tone;
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+  }
+
+  function ring(p: Point, radius: number, tone: string) {
     const points: Point[] = [];
     for (let i = 0; i <= 24; i++) {
       const angle = i * Math.PI / 12;
       points.push([p[0] + radius * Math.cos(angle), p[1], p[2] + radius * Math.sin(angle)]);
     }
-    stroke(points, color, 1.35);
+    stroke(points, tone, 1.35);
   }
 
-  function joint(p: Point, radius: number, rim: string) {
-    const [x, y] = project(p);
+  function joint(p: Point, radius: number) {
     ctx.beginPath();
-    ctx.arc(x, y, radius, 0, 2 * Math.PI);
-    ctx.fillStyle = palette.black;
+    ctx.arc(...project(p), radius, 0, 2 * Math.PI);
+    ctx.fillStyle = color.black;
     ctx.fill();
-    ctx.strokeStyle = rim;
+    ctx.strokeStyle = color.line;
     ctx.lineWidth = 1.3;
     ctx.stroke();
   }
 
-  function rect(p: Point, w: number, d: number): Point[] {
-    const [x, y, z] = p;
-    return [
-      [x - w, y, z - d], [x + w, y, z - d],
-      [x + w, y, z + d], [x - w, y, z + d],
-    ];
+  function rect([x, y, z]: Point, w: number, d: number): Point[] {
+    return [[x - w, y, z - d], [x + w, y, z - d], [x + w, y, z + d], [x - w, y, z + d]];
   }
 
-  function box(p: Point, w: number, d: number, h: number, color: string) {
-    const low = rect(p, w, d);
-    const high = low.map(vertex => lift(vertex, h));
-    stroke([...low, low[0]], color);
-    stroke([...high, high[0]], color, 1.4);
-    high.forEach((vertex, i) => stroke([low[i], vertex], color));
+  function box(p: Point, w: number, d: number, h: number, tone: string) {
+    const bottom = rect(p, w, d);
+    const top = bottom.map(vertex => lift(vertex, h));
+    stroke([...bottom, bottom[0]], tone);
+    stroke([...top, top[0]], tone, 1.35);
+    top.forEach((vertex, i) => stroke([bottom[i], vertex], tone));
   }
 
-  function label(text: string, p: Point, color: string) {
+  function label(text: string, p: Point, tone: string) {
     const [x, y] = project(p);
-    ctx.font = '600 12px "IBM Plex Mono", monospace';
-    ctx.fillStyle = color;
+    ctx.font = '600 13px "IBM Plex Mono", monospace';
+    ctx.fillStyle = tone;
     ctx.fillText(text, x, y);
   }
 
-  function armLink(a: Point, b: Point, radius: number) {
-    stroke([lift(a, radius), lift(b, radius)], palette.line, 1.3);
-    stroke([lift(a, -radius), lift(b, -radius)], palette.line, 1.3);
-    stroke([a, b], palette.grid);
+  function lid(p: Point, angle: number, name: 'lidA' | 'lidC', active: boolean) {
+    const [x, , z] = p;
+    const hinge = z - foot.d;
+    const edgeY = foot.h + 2 * foot.d * Math.sin(angle);
+    const edgeZ = hinge + 2 * foot.d * Math.cos(angle);
+    const tone = active ? color.teal : color.dim;
+    surface([
+      [x - foot.w, foot.h, hinge], [x + foot.w, foot.h, hinge],
+      [x + foot.w, edgeY, edgeZ], [x - foot.w, edgeY, edgeZ],
+    ], tone, color.panel);
+    const handle = lidTip(name, angle);
+    stroke([[x - .09, handle[1] - .05, handle[2]], [x + .09, handle[1] - .05, handle[2]]], tone, 1.8);
   }
 
-  function tray(p: Point, name: string, active: boolean) {
-    const [x, , z] = p;
-    const color = active ? palette.signal : palette.dim;
-    box([x, 0, z], .36, .31, .055, color);
-    label(name, [x - .33, .20, z - .37], active ? palette.signal : palette.line);
+  function armLink(a: Point, b: Point, radius: number) {
+    stroke([lift(a, radius), lift(b, radius)], color.line, 1.35);
+    stroke([lift(a, -radius), lift(b, -radius)], color.line, 1.35);
+    stroke([a, b], color.grid);
   }
 
   return (time: number) => {
-    const { tip, block, closed } = poseAt(time);
-    const recalling = time >= 2;
-    const done = time >= 2.85;
-    ctx.fillStyle = palette.black;
-    ctx.fillRect(0, 0, width, height);
+    const { index, tip, objects, divider, lids, active, closed } = frameAt(time);
+    const movedDivider = time >= revealMoment;
+    const activePart = active?.part;
+    ctx.fillStyle = color.black;
+    ctx.fillRect(0, 0, tabletopWidth, tabletopHeight);
 
-    for (let i = -6; i <= 5; i++) stroke([[i * .38, 0, -1.25], [i * .38, 0, 1.38]], palette.grid);
-    for (let i = -3; i <= 3; i++) stroke([[-2.28, 0, i * .4], [1.90, 0, i * .4]], palette.grid);
-    const edges = rect([-.19, 0, .065], 2.09, 1.315);
-    stroke([...edges, edges[0]], palette.dim);
-    tray(target, 'TRAY A', recalling);
-    tray(alternate, 'TRAY B', false);
-    const stagingOutline = rect([staging[0], 0, staging[2]], .22, .21);
-    stroke([...stagingOutline, stagingOutline[0]], palette.dim, 1, true);
+    for (let i = -6; i <= 5; i++) stroke([[i * .38, 0, -1.68], [i * .38, 0, 1.56]], color.grid);
+    for (let i = -4; i <= 3; i++) stroke([[-2.28, 0, i * .4], [2.08, 0, i * .4]], color.grid);
+    const edges = rect([-.10, 0, -.06], 2.18, 1.62);
+    stroke([...edges, edges[0]], color.dim);
 
-    if (time < 1) ring([pickup[0], 0, pickup[2]], .25 + .04 * ease(time), palette.signal);
-    if (recalling) {
-      const route = Array.from({ length: 17 }, (_, i) => over(carry(staging, target, i / 16)));
-      stroke(route, done ? palette.faintSignal : palette.signal, 1.35, true);
-      ring([target[0], .08, target[2]], .23, palette.signal);
+    for (const [name, center] of Object.entries(containers)) {
+      const isTarget = (name === 'A' && (index >= 1 && index <= 3))
+        || (name === 'B' && index === 4) || (name === 'C' && index >= 6);
+      box(center, foot.w, foot.d, foot.h, isTarget ? color.faintTeal : color.dim);
+      label(name, [center[0] + .40, .16, center[2]], isTarget ? color.teal : color.line);
     }
 
-    const elbow: Point = [shoulder[0] + (tip[0] - shoulder[0]) * .45, 1.24 - .22 * tip[0], -.38];
-    const wrist = lift(tip, .15);
-    box([shoulder[0], 0, shoulder[2]], .31, .25, .14, palette.dim);
-    ring([shoulder[0], .15, shoulder[2]], .24, palette.line);
-    armLink([shoulder[0], .16, shoulder[2]], shoulder, .085);
-    armLink(shoulder, elbow, .086);
-    armLink(elbow, wrist, .061);
-    joint(shoulder, 9, palette.line);
-    joint(elbow, 7, palette.line);
-    joint(wrist, 5, palette.line);
-    stroke([wrist, tip], palette.line, 1.4);
+    if (index === 7) {
+      const route = Array.from({ length: 17 }, (_, i) => carry(objectStart.cylinder, objectEnd.cylinder, i / 16, .63));
+      stroke(route, color.faintTeal, 1.4, true);
+    }
 
-    const grip = closed ? .17 : .27;
-    const gripper = rect(tip, grip, .09);
-    stroke([gripper[0], gripper[1]], palette.pale, 1.4);
-    for (const point of gripper.slice(0, 2)) stroke([point, lift(point, -.23)], closed ? palette.signal : palette.line, 1.6);
-    box(lift(block, -cubeHalf), cubeHalf, cubeHalf, cubeHalf * 2, closed || done ? palette.signal : palette.pale);
-    if (done) label('✓', lift([target[0] + .26, .14, target[2] - .08], .17), palette.signal);
+    if (index < 3 || lids.lidA > .5) {
+      ring(objects.ring, .145, activePart === 'ring' ? color.teal : color.pale);
+      ring(objects.ring, .078, activePart === 'ring' ? color.teal : color.pale);
+    }
+    box(lift(objects.cube, -.105), .115, .115, .21, activePart === 'cube' ? color.teal : color.pale);
+    if (movedDivider && (index < 8 || lids.lidC > .5)) {
+      const cylinder = objects.cylinder;
+      const tone = activePart === 'cylinder' || index === 5 ? color.teal : color.pale;
+      ring(lift(cylinder, -.105), .104, tone);
+      ring(lift(cylinder, .105), .104, tone);
+      for (const offset of [-.104, .104]) {
+        stroke([[cylinder[0] + offset, cylinder[1] - .105, cylinder[2]],
+          [cylinder[0] + offset, cylinder[1] + .105, cylinder[2]]], tone);
+      }
+    }
+
+    lid(containers.A, lids.lidA, 'lidA', activePart === 'lidA');
+    lid(containers.C, lids.lidC, 'lidC', activePart === 'lidC');
+    const [dx, dy, dz] = divider;
+    surface([
+      [dx - .37, dy, dz], [dx + .37, dy, dz],
+      [dx + .37, dy + .63, dz], [dx - .37, dy + .63, dz],
+    ], activePart === 'divider' ? color.teal : color.line, color.panel);
+    stroke([[dx - .30, dy + .14, dz], [dx + .30, dy + .14, dz]], color.dim);
+    label('DIVIDER', [dx - .29, dy + .40, dz], color.line);
+
+    const elbow: Point = [shoulder[0] + (tip[0] - shoulder[0]) * .47, 1.46 - .09 * tip[0], -.47];
+    const wrist = lift(tip, .16);
+    box([shoulder[0], 0, shoulder[2]], .30, .22, .15, color.dim);
+    ring([shoulder[0], .16, shoulder[2]], .21, color.line);
+    armLink([shoulder[0], .16, shoulder[2]], shoulder, .08);
+    armLink(shoulder, elbow, .085);
+    armLink(elbow, wrist, .057);
+    joint(shoulder, 8);
+    joint(elbow, 7);
+    joint(wrist, 5);
+    stroke([wrist, tip], color.line, 1.4);
+    const grip = closed ? .144 : .208;
+    const fingers = rect(tip, grip, .05);
+    stroke([fingers[0], fingers[1]], color.pale, 1.4);
+    for (const point of fingers.slice(0, 2)) {
+      stroke([point, lift(point, -.14)], closed ? color.teal : color.line, 1.65);
+    }
   };
 }
