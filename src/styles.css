@@ -154,3 +154,17 @@ nav a:hover { color: var(--accent); background: #fdf3e7; text-decoration: none; 
 @media (prefers-reduced-motion: reduce) {
   .memory-records li { transition: none; }
 }
+
+.tabletop-player { overflow: hidden; margin-bottom: 1rem; border-radius: .65rem; background: #182025; }
+.tabletop-screen { width: 100%; max-width: 960px; margin-inline: auto; }
+.tabletop-screen canvas { display: block; width: 100%; height: auto; aspect-ratio: 760 / 320; }
+.tabletop-readout { display: grid; grid-template-columns: 1fr 1fr; background: #1d282e; border-top: 1px solid #42525c; }
+.tabletop-readout p { display: grid; gap: .16rem; margin: 0; padding: .65rem .85rem; color: #edeff0; }
+.tabletop-readout p + p { border-left: 1px solid #42525c; }
+.tabletop-readout span { color: #b9c8cf; font: 600 .68rem/1.4 var(--mono); text-transform: uppercase; }
+.tabletop-readout strong { font-size: .84rem; line-height: 1.4; }
+.tabletop-readout p + p strong { color: #ffc480; }
+@media (max-width: 440px) {
+  .tabletop-readout p { padding: .5rem; }
+  .tabletop-readout strong { font-size: .75rem; }
+}

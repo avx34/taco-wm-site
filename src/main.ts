@@ -1,4 +1,5 @@
 import './styles.css';
+import { createTabletopScene } from './tabletop';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing #app root element.');
@@ -6,17 +7,23 @@ if (!root) throw new Error('Missing #app root element.');
 const decisions = [
   {
     name: 'Observe',
-    explanation: 'The robot inspects the tabletop and receives an instruction that will matter later.',
+    explanation: 'The robot receives a placement instruction before it moves.',
+    action: 'Surveying the tabletop',
+    memory: '“Place the amber block in Tray A.”',
     states: ['All observations are retained.', 'The placement instruction is still recent.', 'The placement instruction is retained with the current view.'],
   },
   {
     name: 'Manipulate',
-    explanation: 'As the robot moves objects, new images and action feedback accumulate.',
+    explanation: 'The robot moves the block to staging. New views and action feedback enter its history.',
+    action: 'Moving the block to staging',
+    memory: 'New views and action feedback arrive.',
     states: ['Repeated observations accumulate alongside useful cues.', 'Recent views and feedback take up the available window.', 'The instruction and useful feedback survive selection.'],
   },
   {
     name: 'Decide',
-    explanation: 'The robot needs the original placement instruction to choose where the next object goes.',
+    explanation: 'Both trays are empty. With SKIM, the robot can recover the placement instruction and choose Tray A.',
+    action: 'Choosing a destination',
+    memory: 'Placement cue recalled · Tray A',
     states: ['The instruction is available within the complete history.', 'The early instruction can fall outside the window.', 'The retained instruction is available alongside the current view.'],
   },
 ];
@@ -29,7 +36,7 @@ const memoryTracks = [
 const memoryRecords = ['Placement cue', 'Scene view', 'Repeated view', 'Action feedback', 'New observation'];
 const lastStage = decisions.length - 1;
 const stageUnits = 100;
-const endOfTimeline = lastStage * stageUnits;
+const endOfTimeline = decisions.length * stageUnits;
 const groups = [
   { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
   { title: 'Real world', numbers: [['−71.9%', 'Input tokens'], ['−52.5%', 'Latency'], ['69.7% → 85.0%', 'Success rate']] },
@@ -68,8 +75,17 @@ root.innerHTML = `
     </div></section>
     <section class="band" id="glance"><div class="shell section">
       <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-      <p class="intro">The robot is told where to place an object. After several moves, it needs that instruction again. Play or drag the timeline to see which strategy still has the cue.</p>
+      <p class="intro">An amber block needs to go in Tray A. Can the robot still recover that instruction after moving the block to staging? Play or drag the timeline to follow the action and memory together.</p>
       <div class="timeline panel">
+        <div class="tabletop-player">
+          <div class="tabletop-screen">
+            <canvas id="tabletop-canvas" width="760" height="320" aria-hidden="true"></canvas>
+          </div>
+          <div class="tabletop-readout">
+            <p><span>Robot action</span><strong id="robot-action"></strong></p>
+            <p><span>SKIM context</span><strong id="robot-memory"></strong></p>
+          </div>
+        </div>
         <div class="timeline-row">
           <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶</button>
           <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Task stage">
@@ -92,7 +108,7 @@ root.innerHTML = `
               <p class="lane-outcome" aria-live="polite"></p>
             </div>`).join('')}
         </div>
-        <p class="timeline-note">Illustrative records and timing. This animation explains the selection mechanism.</p>
+        <p class="timeline-note">Illustrative tabletop replay. The scene follows SKIM; the lanes show how Full History and Sliding Window handle the same records.</p>
       </div>
     </div></section>
     <section class="shell section" id="method">
@@ -140,13 +156,18 @@ root.innerHTML = `
 `;
 
 const stagePanel = root.querySelector<HTMLDivElement>('#stage')!;
+const drawTabletop = createTabletopScene(root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!);
+const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
+const robotMemory = root.querySelector<HTMLElement>('#robot-memory')!;
 const lanes = root.querySelectorAll<HTMLDivElement>('[data-lane]');
 const availableRecords = [2, 4, memoryRecords.length];
-const decisionOutcomes = ['Cue found in full history', 'Cue outside window', 'Key cue retained'];
+const decisionOutcomes = ['Tray A found in full history', 'Tray unclear · placement cue lost', 'Tray A identified from retained cue'];
 
 function renderStage(index: number) {
   const step = decisions[index];
   stagePanel.textContent = step.explanation;
+  robotAction.textContent = step.action;
+  robotMemory.textContent = step.memory;
   lanes.forEach((lane, laneIndex) => {
     const track = memoryTracks[laneIndex];
     lane.querySelectorAll<HTMLLIElement>('li').forEach((record, recordIndex) => {
@@ -191,6 +212,10 @@ function showPosition(next: number) {
   const index = Math.min(lastStage, Math.floor(next / stageUnits));
   stageRange.value = String(Math.round(next));
   timeline.style.setProperty('--position', `${next / endOfTimeline * 100}%`);
+  const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
+  drawTabletop(sceneTime);
+  const action = next === endOfTimeline ? 'Placed the block in Tray A' : decisions[index].action;
+  if (robotAction.textContent !== action) robotAction.textContent = action;
   if (index === currentStage) return;
 
   currentStage = index;
@@ -223,8 +248,8 @@ playButton.addEventListener('click', () => {
   const start = performance.now();
   const initialPosition = position;
   function advance(now: number) {
-    const next = Math.min(endOfTimeline, initialPosition + (now - start) * stageUnits / 1800);
-    showPosition(motionPreference.matches ? Math.floor(next / stageUnits) * stageUnits : next);
+    const next = Math.min(endOfTimeline, initialPosition + (now - start) * stageUnits / 2350);
+    showPosition(motionPreference.matches && next < endOfTimeline ? Math.floor(next / stageUnits) * stageUnits : next);
     if (next === endOfTimeline) stopPlayback();
     else playback = window.requestAnimationFrame(advance);
   }
