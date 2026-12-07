@@ -12,7 +12,6 @@ export const tabletopBeats = [
 
 export const placementFraction = .80;
 export const clearViewStep = 5;
-export const revealMoment = clearViewStep + .49;
 export const tabletopWidth = 820;
 export const tabletopHeight = 420;
 

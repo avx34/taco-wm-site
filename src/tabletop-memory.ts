@@ -5,9 +5,9 @@ export const recallStep = 7;
 
 export const keyframes = [
   { title: 'Routing rule', detail: 'Ring → A · Cube → B · Cylinder → C', focus: [25, 16], tokens: 48 },
-  { title: 'A lid closed', detail: 'The lid and handle of A are visible before the arm opens it.', focus: [71, 59], tokens: 192 },
+  { title: 'A lid closed', detail: 'The lid and handle of A are visible before the arm opens it.', focus: [64, 56], tokens: 192 },
   { title: 'Ring in view', detail: 'The ring is still on the table. The lid of A is open.', focus: [46, 75], tokens: 192 },
-  { title: 'Ring in A', detail: 'The ring has been placed in A. The lid is still open.', focus: [72, 63], tokens: 224 },
+  { title: 'Ring in A', detail: 'The ring has been placed in A. The lid is still open.', focus: [64, 61], tokens: 224 },
   { title: 'Cube on table', detail: 'The cube is still on the table, beside open container B.', focus: [61, 79], tokens: 192 },
   { title: 'Blocked view', detail: 'The opaque divider hides the cylinder.', focus: [53, 60], tokens: 224 },
   { title: 'Cylinder revealed', detail: 'The divider has moved. The camera can see the cylinder.', focus: [53, 61], tokens: 224 },

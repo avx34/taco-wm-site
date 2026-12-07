@@ -1,7 +1,7 @@
 import './styles.css';
 import { createTabletopScene } from './tabletop';
 import { intervalCost, intervals, keyframes, memoryState, prefixTokens, recallStep, strategies } from './tabletop-memory';
-import { clearViewStep, placedCount, revealMoment, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
+import { clearViewStep, placedCount, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing #app root element.');
@@ -318,8 +318,8 @@ function showPosition(next: number) {
   if (sortCount.textContent !== count) sortCount.textContent = count;
   if (replayTime.textContent !== clock) replayTime.textContent = clock;
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
-  drawTabletop(sceneTime);
-  const memory = index === clearViewStep && sceneTime >= revealMoment
+  const cylinderVisible = drawTabletop(sceneTime);
+  const memory = index === clearViewStep && cylinderVisible
     ? 'Camera view clear · cylinder revealed'
     : tabletopBeats[index].memory;
   if (robotMemory.textContent !== memory) robotMemory.textContent = memory;
