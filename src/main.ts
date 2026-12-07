@@ -7,24 +7,29 @@ const decisions = [
   {
     name: 'Observe',
     explanation: 'The robot inspects the tabletop and receives an instruction that will matter later.',
-    records: ['Initial scene', 'Placement instruction', 'Current view'],
     states: ['All observations are retained.', 'The placement instruction is still recent.', 'The placement instruction is retained with the current view.'],
   },
   {
     name: 'Manipulate',
     explanation: 'As the robot moves objects, new images and action feedback accumulate.',
-    records: ['Placement instruction', 'Repeated views', 'Action feedback', 'Current view'],
     states: ['Repeated observations accumulate alongside useful cues.', 'Recent views and feedback take up the available window.', 'The instruction and useful feedback survive selection.'],
   },
   {
     name: 'Decide',
     explanation: 'The robot needs the original placement instruction to choose where the next object goes.',
-    records: ['Placement instruction', 'Earlier views', 'Action feedback', 'Current view'],
     states: ['The instruction is available within the complete history.', 'The early instruction can fall outside the window.', 'The retained instruction is available alongside the current view.'],
   },
 ];
 
-const methods = ['Full History', 'Sliding Window', 'SKIM'];
+const memoryTracks = [
+  { name: 'Full History', retained: [0, 1, 2, 3, 4] },
+  { name: 'Sliding Window', retained: [] },
+  { name: 'SKIM', retained: [0, 3, 4] },
+];
+const memoryRecords = ['Placement cue', 'Scene view', 'Repeated view', 'Action feedback', 'New observation'];
+const lastStage = decisions.length - 1;
+const stageUnits = 100;
+const endOfTimeline = lastStage * stageUnits;
 const groups = [
   { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
   { title: 'Real world', numbers: [['−71.9%', 'Input tokens'], ['−52.5%', 'Latency'], ['69.7% → 85.0%', 'Success rate']] },
@@ -63,17 +68,32 @@ root.innerHTML = `
     </div></section>
     <section class="band" id="glance"><div class="shell section">
       <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-      <p class="intro">The robot receives a placement instruction, moves several objects, then needs that instruction again. Play or drag through this illustrative sequence to see what each strategy carries forward.</p>
+      <p class="intro">The robot is told where to place an object. After several moves, it needs that instruction again. Play or drag the timeline to see which strategy still has the cue.</p>
       <div class="timeline panel">
         <div class="timeline-row">
           <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶</button>
-          <input id="stage-range" type="range" min="0" max="${decisions.length - 1}" value="0" aria-label="Task stage">
+          <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Task stage">
           <span class="counter" id="stage-count">1 / ${decisions.length}</span>
         </div>
       <div class="controls stage-controls" aria-label="Illustrative task stages">
         ${decisions.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
       </div>
-      <div id="stage" aria-live="polite"></div></div>
+      <div id="stage" aria-live="polite"></div>
+        <div class="memory-tracks" aria-label="Memory retained by each strategy">
+          ${memoryTracks.map(({name}, index) => `
+            <div class="memory-lane" data-lane="${index}">
+              <h3>${name}</h3>
+              <div class="memory-road" aria-hidden="true">
+                <div class="memory-road-fill"></div><div class="memory-marker"></div>
+              </div>
+              <ul class="memory-records">${memoryRecords.map((record, i) => `
+                <li ${i === 0 ? 'class="cue"' : ''}>${record}<span class="record-state"></span></li>
+              `).join('')}</ul>
+              <p class="lane-outcome" aria-live="polite"></p>
+            </div>`).join('')}
+        </div>
+        <p class="timeline-note">Illustrative records and timing. This animation explains the selection mechanism.</p>
+      </div>
     </div></section>
     <section class="shell section" id="method">
       <p class="eyebrow">Method</p><h2>Select the useful records. Keep the prefix stable.</h2>
@@ -120,14 +140,28 @@ root.innerHTML = `
 `;
 
 const stagePanel = root.querySelector<HTMLDivElement>('#stage')!;
+const lanes = root.querySelectorAll<HTMLDivElement>('[data-lane]');
+const availableRecords = [2, 4, memoryRecords.length];
+const decisionOutcomes = ['Cue found in full history', 'Cue outside window', 'Key cue retained'];
+
 function renderStage(index: number) {
   const step = decisions[index];
-  stagePanel.innerHTML = `
-    <p class="description">${step.explanation}</p>
-    <div class="chips records" aria-label="Example records">${step.records.map(record => `<span>${record}</span>`).join('')}</div>
-    <div class="grid three">${methods.map((method, methodIndex) => `
-      <article class="panel ${methodIndex === 2 ? 'accent-panel' : ''}"><h3>${method}</h3><p>${step.states[methodIndex]}</p></article>
-    `).join('')}</div>`;
+  stagePanel.textContent = step.explanation;
+  lanes.forEach((lane, laneIndex) => {
+    const track = memoryTracks[laneIndex];
+    lane.querySelectorAll<HTMLLIElement>('li').forEach((record, recordIndex) => {
+      const arrived = recordIndex < availableRecords[index];
+      const retained = index === 0 || track.retained.includes(recordIndex)
+        || (laneIndex === 1 && recordIndex >= availableRecords[index] - 2);
+      const state = !arrived ? 'Pending' : retained ? 'Kept' : 'Dropped';
+      record.dataset.state = state;
+      record.querySelector('span')!.textContent = state;
+    });
+    lane.querySelector('.lane-outcome')!.textContent = index === lastStage
+      ? decisionOutcomes[laneIndex]
+      : step.states[laneIndex];
+    lane.dataset.result = index === lastStage ? (laneIndex === 1 ? 'missing' : 'found') : '';
+  });
 }
 
 const comparison = root.querySelector<HTMLDivElement>('#comparison')!;
@@ -146,27 +180,35 @@ const stageButtons = root.querySelectorAll<HTMLButtonElement>('[data-stage]');
 const stageRange = root.querySelector<HTMLInputElement>('#stage-range')!;
 const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
 const playButton = root.querySelector<HTMLButtonElement>('#play-stage')!;
-let currentStage = 0;
+const timeline = root.querySelector<HTMLDivElement>('.timeline')!;
+const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
+let currentStage = -1;
+let position = 0;
 let playback: number | undefined;
 
-function showStage(index: number) {
+function showPosition(next: number) {
+  position = next;
+  const index = Math.min(lastStage, Math.floor(next / stageUnits));
+  stageRange.value = String(Math.round(next));
+  timeline.style.setProperty('--position', `${next / endOfTimeline * 100}%`);
+  if (index === currentStage) return;
+
   currentStage = index;
-  stageRange.value = String(index);
   stageRange.setAttribute('aria-valuetext', decisions[index].name);
   stageCount.textContent = `${index + 1} / ${decisions.length}`;
-  stageButtons.forEach((button, position) => button.setAttribute('aria-pressed', String(position === index)));
+  stageButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   renderStage(index);
 }
 
 function stopPlayback() {
-  window.clearInterval(playback);
+  if (playback !== undefined) window.cancelAnimationFrame(playback);
   playback = undefined;
   playButton.textContent = '▶';
-  playButton.setAttribute('aria-label', currentStage === decisions.length - 1 ? 'Replay timeline' : 'Play timeline');
+  playButton.setAttribute('aria-label', position === endOfTimeline ? 'Replay timeline' : 'Play timeline');
 }
 
-function seekStage(index: number) {
-  showStage(index);
+function seekPosition(next: number) {
+  showPosition(next);
   stopPlayback();
 }
 
@@ -175,17 +217,22 @@ playButton.addEventListener('click', () => {
     stopPlayback();
     return;
   }
-  if (currentStage === decisions.length - 1) showStage(0);
+  if (position === endOfTimeline) showPosition(0);
   playButton.textContent = '❚❚';
   playButton.setAttribute('aria-label', 'Pause timeline');
-  playback = window.setInterval(() => {
-    showStage(currentStage + 1);
-    if (currentStage === decisions.length - 1) stopPlayback();
-  }, 1600);
+  const start = performance.now();
+  const initialPosition = position;
+  function advance(now: number) {
+    const next = Math.min(endOfTimeline, initialPosition + (now - start) * stageUnits / 1800);
+    showPosition(motionPreference.matches ? Math.floor(next / stageUnits) * stageUnits : next);
+    if (next === endOfTimeline) stopPlayback();
+    else playback = window.requestAnimationFrame(advance);
+  }
+  playback = window.requestAnimationFrame(advance);
 });
 
-stageRange.addEventListener('input', () => seekStage(stageRange.valueAsNumber));
-stageButtons.forEach((button, index) => button.addEventListener('click', () => seekStage(index)));
+stageRange.addEventListener('input', () => seekPosition(stageRange.valueAsNumber));
+stageButtons.forEach((button, index) => button.addEventListener('click', () => seekPosition(index * stageUnits)));
 
 const metricButtons = root.querySelectorAll<HTMLButtonElement>('[data-metric]');
 metricButtons.forEach(button => button.addEventListener('click', () => {
@@ -193,5 +240,5 @@ metricButtons.forEach(button => button.addEventListener('click', () => {
   renderComparison(button.dataset.metric === 'latency' ? 'latency' : 'tokens');
 }));
 
-showStage(0);
+showPosition(0);
 renderComparison('tokens');
