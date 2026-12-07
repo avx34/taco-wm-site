@@ -1,0 +1,25 @@
+{
+  "lastUpdated": "2026-12-08",
+  "sourcePackage": "SKIM_RSS2027_5_1 (1).zip",
+  "notes": "The source package is not stored in this repository. Figures and tables below are existing source material; videos and raw time-series logs are still missing.",
+  "existingSourceAssets": {
+    "figure1Overview": "fig1_1205.pdf",
+    "figure2Motivation": "motivation-v33.pdf",
+    "figure3Framework": "fig3.pdf",
+    "figure4RealWorldResults": "Real-Results-Combined.pdf",
+    "table1Source": "sec/2_method.tex",
+    "table2Source": "sec/3_experiments.tex",
+    "baselineSummary": "table2.pdf",
+    "componentAblation": "table5.pdf",
+    "contextSelectionCase": "Figure3_1129.pdf",
+    "longHorizonTokenTrace": "sec/fig4-long-horizon-trace.svg",
+    "taskGallery": "Figure5_compact.pdf",
+    "editableMethodDiagram": "sec/lac-figures-editable.drawio"
+  },
+  "expectedOutputs": {
+    "figures": ["public/assets/figures/figure1-overview.webp","public/assets/figures/figure2-motivation.webp","public/assets/figures/figure3-framework.webp","public/assets/figures/figure4-real-world.webp"],
+    "media": ["public/media/hero/best-real-world-loop.mp4","public/media/policy/policy-main.mp4","public/media/baselines/full-history.mp4","public/media/baselines/sliding-window.mp4","public/media/baselines/self-summarization.mp4","public/media/baselines/skim.mp4"],
+    "data": ["public/data/context-consumption.csv"]
+  },
+  "missingSourceMaterial": ["Hero real-world background video","Policy task video","Head and wrist camera videos","Synchronized simulation baseline videos","Raw per-step token, latency, and retention logs","Standalone SKIM logo asset","Method animation frames","Final author metadata and BibTeX"]
+}
