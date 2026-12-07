@@ -9,7 +9,7 @@ const decisions = [
     name: 'Observe',
     explanation: 'The robot receives a placement instruction before it moves.',
     action: 'Surveying the tabletop',
-    memory: '“Place the amber block in Tray A.”',
+    memory: '“Place the marked block in Tray A.”',
     states: ['All observations are retained.', 'The placement instruction is still recent.', 'The placement instruction is retained with the current view.'],
   },
   {
@@ -37,6 +37,7 @@ const memoryRecords = ['Placement cue', 'Scene view', 'Repeated view', 'Action f
 const lastStage = decisions.length - 1;
 const stageUnits = 100;
 const endOfTimeline = decisions.length * stageUnits;
+const stageDuration = 2350;
 const groups = [
   { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
   { title: 'Real world', numbers: [['−71.9%', 'Input tokens'], ['−52.5%', 'Latency'], ['69.7% → 85.0%', 'Success rate']] },
@@ -75,23 +76,24 @@ root.innerHTML = `
     </div></section>
     <section class="band" id="glance"><div class="shell section">
       <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-      <p class="intro">An amber block needs to go in Tray A. Can the robot still recover that instruction after moving the block to staging? Play or drag the timeline to follow the action and memory together.</p>
+      <p class="intro">A marked block needs to go in Tray A. Can the robot still recover that instruction after moving the block to staging? Play or drag the timeline to follow the action and memory together.</p>
       <div class="timeline panel">
-        <div class="tabletop-player">
+        <div class="tabletop-player" aria-label="Illustrative tabletop replay">
           <div class="tabletop-screen">
-            <canvas id="tabletop-canvas" width="760" height="320" aria-hidden="true"></canvas>
+            <canvas id="tabletop-canvas" width="760" height="354" aria-hidden="true"></canvas>
+            <p class="tabletop-overlay tabletop-task"><span>Task</span>Place the marked block in Tray A.</p>
+            <p class="tabletop-overlay tabletop-action"><span>Action</span><strong id="robot-action"></strong></p>
+            <p class="tabletop-overlay tabletop-memory"><span>SKIM context</span><strong id="robot-memory"></strong></p>
           </div>
-          <div class="tabletop-readout">
-            <p><span>Robot action</span><strong id="robot-action"></strong></p>
-            <p><span>SKIM context</span><strong id="robot-memory"></strong></p>
+          <div class="timeline-row">
+            <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶ Play</button>
+            <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
+            <span class="counter" id="replay-time" aria-hidden="true">0:00 / 0:07</span>
+            <button id="full-replay" class="replay-full" type="button" aria-label="Full screen" hidden>⛶</button>
           </div>
-        </div>
-        <div class="timeline-row">
-          <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶</button>
-          <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Task stage">
-          <span class="counter" id="stage-count">1 / ${decisions.length}</span>
         </div>
       <div class="controls stage-controls" aria-label="Illustrative task stages">
+        <span class="counter" id="stage-count">1 / ${decisions.length}</span>
         ${decisions.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
       </div>
       <div id="stage" aria-live="polite"></div>
@@ -166,7 +168,6 @@ const decisionOutcomes = ['Tray A found in full history', 'Tray unclear · place
 function renderStage(index: number) {
   const step = decisions[index];
   stagePanel.textContent = step.explanation;
-  robotAction.textContent = step.action;
   robotMemory.textContent = step.memory;
   lanes.forEach((lane, laneIndex) => {
     const track = memoryTracks[laneIndex];
@@ -202,6 +203,20 @@ const stageRange = root.querySelector<HTMLInputElement>('#stage-range')!;
 const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
 const playButton = root.querySelector<HTMLButtonElement>('#play-stage')!;
 const timeline = root.querySelector<HTMLDivElement>('.timeline')!;
+const replayTime = root.querySelector<HTMLSpanElement>('#replay-time')!;
+const fullReplay = root.querySelector<HTMLButtonElement>('#full-replay')!;
+const player = root.querySelector<HTMLDivElement>('.tabletop-player')!;
+if (document.fullscreenEnabled && player.requestFullscreen) {
+  fullReplay.hidden = false;
+  fullReplay.addEventListener('click', () => {
+    const change = document.fullscreenElement === player ? document.exitFullscreen() : player.requestFullscreen();
+    void change.catch(() => {});
+  });
+  document.addEventListener('fullscreenchange', () => {
+    fullReplay.setAttribute('aria-label', document.fullscreenElement === player ? 'Exit full screen' : 'Full screen');
+  });
+}
+
 const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
 let currentStage = -1;
 let position = 0;
@@ -212,6 +227,10 @@ function showPosition(next: number) {
   const index = Math.min(lastStage, Math.floor(next / stageUnits));
   stageRange.value = String(Math.round(next));
   timeline.style.setProperty('--position', `${next / endOfTimeline * 100}%`);
+  const seconds = Math.floor(next / stageUnits * stageDuration / 1000);
+  const total = Math.floor(decisions.length * stageDuration / 1000);
+  const clock = `0:${String(seconds).padStart(2, '0')} / 0:${String(total).padStart(2, '0')}`;
+  if (replayTime.textContent !== clock) replayTime.textContent = clock;
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
   drawTabletop(sceneTime);
   const action = next === endOfTimeline ? 'Placed the block in Tray A' : decisions[index].action;
@@ -228,7 +247,7 @@ function showPosition(next: number) {
 function stopPlayback() {
   if (playback !== undefined) window.cancelAnimationFrame(playback);
   playback = undefined;
-  playButton.textContent = '▶';
+  playButton.textContent = position === endOfTimeline ? '↻ Replay' : '▶ Play';
   playButton.setAttribute('aria-label', position === endOfTimeline ? 'Replay timeline' : 'Play timeline');
 }
 
@@ -243,12 +262,12 @@ playButton.addEventListener('click', () => {
     return;
   }
   if (position === endOfTimeline) showPosition(0);
-  playButton.textContent = '❚❚';
+  playButton.textContent = 'Ⅱ Pause';
   playButton.setAttribute('aria-label', 'Pause timeline');
   const start = performance.now();
   const initialPosition = position;
   function advance(now: number) {
-    const next = Math.min(endOfTimeline, initialPosition + (now - start) * stageUnits / 2350);
+    const next = Math.min(endOfTimeline, initialPosition + (now - start) * stageUnits / stageDuration);
     showPosition(motionPreference.matches && next < endOfTimeline ? Math.floor(next / stageUnits) * stageUnits : next);
     if (next === endOfTimeline) stopPlayback();
     else playback = window.requestAnimationFrame(advance);
