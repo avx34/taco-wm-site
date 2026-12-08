@@ -21,10 +21,9 @@ export const intervals = [
   { name: 'Sort the cylinder', first: 7, end: tabletopBeats.length },
 ] as const;
 
-const windowSize = 3;
 export const prefixTokens = 320;
 
-export function memoryState(strategy: number, step: number, record: number) {
+export function memoryState(strategy: number, step: number, record: number, windowSize = 3) {
   if (record > step) return 'pending';
   if (record === step) return 'current';
   const keep = strategy === 0 || (strategy === 1 && record > step - windowSize)
@@ -32,12 +31,12 @@ export function memoryState(strategy: number, step: number, record: number) {
   return keep ? 'kept' : 'dropped';
 }
 
-export function intervalCost(strategy: number, first: number, end: number) {
+export function intervalCost(strategy: number, first: number, end: number, windowSize = 3) {
   let tokens = 0;
   let pairs = 0;
   for (let step = first; step < end; step++) {
     const input = keyframes.reduce((total, frame, record) => {
-      const state = memoryState(strategy, step, record);
+      const state = memoryState(strategy, step, record, windowSize);
       return state === 'current' || state === 'kept' ? total + frame.tokens : total;
     }, prefixTokens);
     tokens += input;

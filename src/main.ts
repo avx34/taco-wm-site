@@ -1,4 +1,5 @@
 import './styles.css';
+import { createSiteMotion } from './site-motion';
 import { createTabletopScene } from './tabletop';
 import { intervalCost, intervals, keyframes, memoryState, prefixTokens, recallStep, strategies } from './tabletop-memory';
 import { clearViewStep, placedCount, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
@@ -31,6 +32,7 @@ root.innerHTML = `
     <nav aria-label="Page sections">
       <a href="#glance">At a Glance</a><a href="#method">Method</a><a href="#context">Context</a><a href="#results">Results</a>
     </nav>
+    <button class="motion-toggle" id="motion-toggle" type="button" aria-pressed="false">Pause motion</button>
   </div></header>
   <main id="main">
     <section class="hero" id="top" aria-labelledby="title">
@@ -39,14 +41,21 @@ root.innerHTML = `
           <div class="hero-tile${index === 7 ? ' hero-tile-focus' : ''}"><img data-hero-frame="${frame}" alt="" width="${tabletopWidth}" height="${tabletopHeight}"></div>
         `).join('')}
       </div>
+      <div class="hero-film" aria-hidden="true"><canvas width="820" height="420"></canvas><p class="film-caption"></p><span class="film-time"></span></div>
+      <div class="hero-tools"><button type="button" id="intro-skip">Skip intro ↓</button><button type="button" id="intro-replay">↻ Replay intro</button></div>
       <div class="shell hero-inner">
         <p class="eyebrow">SKIM / Selective Key Information Management</p>
-        <h1 id="title"><span>Selection,</span> <span>Not Compression</span></h1>
+        <div class="hero-title"><h1 id="title"><span>Selection,</span> <span>Not Compression</span></h1><div class="hero-mark" aria-hidden="true"><span>S</span><span>K</span><span>I</span><span>M</span><i>.</i></div></div>
         <p class="subtitle">Adaptive Context Management for Embodied Agents<br class="hero-break"> in Long-Horizon Manipulation</p>
         <p class="insight">An early instruction can determine a late action. SKIM keeps that instruction available as the robot’s history grows.</p>
         <div class="actions"><a class="button primary" href="#glance">Play the timeline <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
         <details class="abstract"><summary>Abstract</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
       </div>
+    </section>
+    <section class="observation-strip" aria-label="Live scene and remembered observation">
+      <div class="shell strip-labels"><span>Live scene</span><p>The task moves on. An observation stays in the past.</p><span>Remembered frame</span></div>
+      <div class="strip-track"><div class="observation-line"><span>Observe</span></div></div>
+      <p class="shell motion-note">Illustrative scenes from the tabletop replay.</p>
     </section>
     <section class="shell section" id="glance">
       <header class="section-head">
@@ -76,10 +85,15 @@ root.innerHTML = `
           ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}<span>${phaseTime(index)} s</span></button>`).join('')}
         </div>
         <div class="stage-current"><span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span><p id="stage" aria-live="polite"></p></div>
+        <div class="retention-clocks" aria-label="One shared scene with three context policies">
+          ${strategies.map((name, index) => `<article class="retention-clock" data-clock="${index}"><canvas width="246" height="126" aria-hidden="true"></canvas><div><strong>${name}</strong><span class="clock-budget"></span></div><p class="clock-cue"></p></article>`).join('')}
+        </div>
+        <p class="motion-note">The policies share one replay. *Token budgets are illustrative and include the shared prompt.</p>
         <section class="memory-inspector" aria-labelledby="memory-title">
           <h3 id="memory-title">Which records are in context?</h3>
           <p id="memory-stage" aria-live="polite"></p>
           <p>Select a keyframe to inspect it. The current observation is included in all three strategies.</p>
+          <label class="window-control" for="window-size"><span>Sliding Window retention</span><output id="window-value">3 records</output><input id="window-size" type="range" min="1" max="6" value="3"></label>
           <div class="memory-scroll" role="region" aria-label="Keyframe comparison, scroll horizontally on small screens" tabindex="0">
             <table class="memory-matrix">
               <thead><tr><th scope="col">Strategy</th>
@@ -99,6 +113,7 @@ root.innerHTML = `
           </div>
           <figure class="frame-preview">
             <div class="frame-screen"><img id="memory-image" alt="" width="${tabletopWidth}" height="${tabletopHeight}">
+              <canvas id="memory-glitch" width="820" height="420" aria-hidden="true"></canvas>
               <span id="frame-focus" aria-hidden="true"></span>
             </div>
             <figcaption>
@@ -138,11 +153,15 @@ root.innerHTML = `
       </header>
       <figure class="panel context-figure">
         <figcaption>How SKIM builds the next context</figcaption>
-        <div class="context-parts">
-          <div class="context-part"><small>Fixed</small><strong>Static prefix</strong></div>
-          <div class="context-part selected"><small>Selected</small><strong>Key history</strong><p>Vision · Plans · Actions · Experience</p></div>
-          <div class="context-part"><small>Latest</small><strong>Current observation</strong></div>
+        <div class="context-compose">
+          <div class="compose-input compose-prefix"><img data-motion-image="0" alt=""><small>Fixed</small><strong>Static prefix</strong></div>
+          <div class="compose-input compose-history"><img data-motion-image="3" alt=""><small>Selected</small><strong>Key history</strong></div>
+          <div class="compose-plus" aria-hidden="true">+</div>
+          <div class="compose-output"><img data-motion-image="6" alt=""><div><small>Next model context</small><strong>Static prefix + key history + current observation</strong><p>Selected records retain their chronological order.</p></div></div>
+          <div class="compose-flash" aria-hidden="true"></div>
+          <div class="compose-ring" aria-hidden="true"></div>
         </div>
+        <button class="text-control" id="compose-replay" type="button">↻ Replay composition</button>
       </figure>
       <div class="grid four">
         <article class="panel"><h3>Mixed History</h3><p>Collect visual history, plans, action feedback and experience as the task progresses.</p></article>
@@ -150,6 +169,12 @@ root.innerHTML = `
         <article class="panel"><h3>Render</h3><p>Keep the prefix stable for KV cache reuse, preserve the order of selected records and keep tool calls paired with their results.</p></article>
         <article class="panel"><h3>Retention Policy</h3><p>SKIM-Zero uses a preset coverage threshold. SKIM-Adapt adjusts the threshold to the task stage.</p></article>
       </div>
+    </section>
+    <section class="shell section" id="task-library">
+      <header class="section-head"><p class="eyebrow">Task history</p><h2>One task. Every stage.</h2><p class="intro">Open a sequence or spin the stage library to inspect the nine-stage illustrative replay.</p></header>
+      <div class="controls library-controls" role="group" aria-label="Browse task stages"><button type="button" data-library-view="stacks" aria-pressed="true">Sequences</button><button type="button" data-library-view="ring" aria-pressed="false">3D stage library</button></div>
+      <div id="stage-stacks"></div>
+      <div id="stage-ring" hidden><div class="stage-ring-camera"><div class="stage-ring"></div></div><div class="ring-tools"><button type="button" class="button" data-ring-turn="-1" aria-label="Turn stage library left">←</button><p>Drag to spin · select a stage to play</p><button type="button" class="button" data-ring-turn="1" aria-label="Turn stage library right">→</button></div></div>
     </section>
     <section class="shell section" id="experiments">
       <header class="section-head"><p class="eyebrow">Overview &amp; Experiments</p><h2>From tabletop to simulation</h2></header>
@@ -194,7 +219,8 @@ root.innerHTML = `
 `;
 
 const stagePanel = root.querySelector<HTMLParagraphElement>('#stage')!;
-const drawTabletop = createTabletopScene(root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!);
+const tabletopCanvas = root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!;
+const drawTabletop = createTabletopScene(tabletopCanvas);
 const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
 const robotMemory = root.querySelector<HTMLElement>('#robot-memory')!;
 const sortCount = root.querySelector<HTMLElement>('#sort-count')!;
@@ -235,13 +261,16 @@ const images = keyframes.map((frame, index) => {
   return { full, thumbnail: thumbnail.toDataURL() };
 });
 
+const siteMotion = createSiteMotion(root, images);
+
 root.querySelectorAll<HTMLImageElement>('[data-hero-frame]').forEach(image => {
   image.src = images[Number(image.dataset.heroFrame)].full;
 });
 
+let retentionWindow = 3;
 function selectFrame(record: number, step: number) {
   const frame = keyframes[record];
-  memoryImage.src = images[record].full;
+  if (memoryImage.src !== images[record].full) memoryImage.src = images[record].full;
   memoryImage.alt = frame.detail;
   frameFocus.style.left = `${frame.focus[0]}%`;
   frameFocus.style.top = `${frame.focus[1]}%`;
@@ -250,10 +279,11 @@ function selectFrame(record: number, step: number) {
   frameTitle.textContent = frame.title;
   frameDetail.textContent = frame.detail;
   memoryStatus.innerHTML = strategies.map((method, index) => {
-    const state = memoryState(index, step, record);
+    const state = memoryState(index, step, record, retentionWindow);
     return `<li data-state="${state}">${method} <strong>${labels[state]}</strong></li>`;
   }).join('');
   frameButtons.forEach((button, index) => button.setAttribute('aria-pressed', String(index === record)));
+  siteMotion.memoryChanged(record);
 }
 
 function renderMemory(step: number) {
@@ -268,7 +298,7 @@ function renderMemory(step: number) {
   });
   lanes.forEach((lane, method) => {
     lane.querySelectorAll<HTMLTableCellElement>('td').forEach((cell, record) => {
-      const state = memoryState(method, step, record);
+      const state = memoryState(method, step, record, retentionWindow);
       cell.dataset.state = state;
       cell.textContent = labels[state];
     });
@@ -284,7 +314,7 @@ function renderCosts(step: number) {
   const { first, end } = intervals[index];
   intervalButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
   costSummary.textContent = `${intervalTime(first, end)} · ${end - first} hypothetical requests · illustrative estimate`;
-  const totals = strategies.map((_, method) => intervalCost(method, first, end));
+  const totals = strategies.map((_, method) => intervalCost(method, first, end, retentionWindow));
   costRows.innerHTML = totals.map(({ tokens, pairs }, method) => `
     <tr><th scope="row">${strategies[method]}</th>
       <td><span>${tokens.toLocaleString('en-US')}</span><span class="cost-meter" aria-hidden="true"><i style="width:${tokens / totals[0].tokens * 100}%"></i></span></td>
@@ -345,6 +375,7 @@ function showPosition(next: number) {
   if (replayTime.textContent !== clock) replayTime.textContent = clock;
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
   const cylinderVisible = drawTabletop(sceneTime);
+  siteMotion.syncReplay(tabletopCanvas, index, retentionWindow);
   const memory = index === clearViewStep && cylinderVisible
     ? 'Camera view clear · cylinder revealed'
     : tabletopBeats[index].memory;
@@ -407,6 +438,15 @@ metricButtons.forEach(button => button.addEventListener('click', () => {
   metricButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
   renderComparison(button.dataset.metric === 'latency' ? 'latency' : 'tokens');
 }));
+
+root.querySelector<HTMLInputElement>('#window-size')!.addEventListener('input', event => {
+  retentionWindow = (event.target as HTMLInputElement).valueAsNumber;
+  root.querySelector<HTMLOutputElement>('#window-value')!.textContent = `${retentionWindow} records`;
+  renderMemory(currentStage);
+  shownInterval = -1;
+  renderCosts(currentStage);
+  siteMotion.syncReplay(tabletopCanvas, currentStage, retentionWindow);
+});
 
 showPosition(0);
 renderComparison('tokens');
