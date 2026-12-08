@@ -1,5 +1,5 @@
 import type { MotionRuntime, SceneImage } from './site-motion';
-import { keyframes, memoryState } from './tabletop-memory';
+import { keyframes, memoryState, prefixTokens } from './tabletop-memory';
 
 type MemoryState = ReturnType<typeof memoryState>;
 const status = { pending: 'Upcoming', current: 'Current', kept: 'Retained', dropped: 'Dropped' };
@@ -45,25 +45,26 @@ function paintFragments(canvas: HTMLCanvasElement, image: HTMLImageElement, elap
 
 export function createMemoryFlow(root: HTMLElement, images: SceneImage[], motion: MotionRuntime) {
   const section = root.querySelector<HTMLElement>('#memory-flow')!;
-  const board = section.querySelector<HTMLElement>('.memory-flow-board')!;
-  const count = section.querySelector<HTMLElement>('.memory-flow-count')!;
-  const stack = section.querySelector<HTMLElement>('.memory-flow-stack')!;
-  const deck = section.querySelector<HTMLElement>('.memory-flow-deck')!;
-  const summary = section.querySelector<HTMLElement>('.memory-flow-summary')!;
-  const policies = [...section.querySelectorAll<HTMLButtonElement>('[data-flow-policy]')];
-  const records = [...section.querySelectorAll<HTMLElement>('[data-flow-record]')].map((element, index) => {
-    const image = element.querySelector('img')!;
-    image.src = images[index].thumbnail;
-    return { element, image, canvas: element.querySelector('canvas')!, label: element.querySelector('.memory-flow-state')! };
-  });
-  let states: MemoryState[] = [];
+  const methods = [...section.querySelectorAll<HTMLElement>('[data-flow-method]')].map(element => ({
+    strategy: Number(element.dataset.flowMethod),
+    board: element.querySelector<HTMLElement>('.memory-flow-board')!,
+    count: element.querySelector<HTMLElement>('.memory-flow-count')!,
+    budget: element.querySelector<HTMLElement>('.memory-flow-budget')!,
+    stack: element.querySelector<HTMLElement>('.memory-flow-stack')!,
+    deck: element.querySelector<HTMLElement>('.memory-flow-deck')!,
+    states: [] as MemoryState[],
+    records: [...element.querySelectorAll<HTMLElement>('[data-flow-record]')].map((record, index) => {
+      const image = record.querySelector('img')!;
+      image.src = images[index].thumbnail;
+      return { element: record, image, canvas: record.querySelector('canvas')! };
+    }),
+  }));
   let stage = -1;
   let windowSize = 3;
   let complete = false;
-  let strategy = 2;
   let fragmentRequest = 0;
 
-  function dissolve(departing: typeof records) {
+  function dissolve(departing: typeof methods[number]['records']) {
     if (!departing.length) return;
     function clear() {
       departing.forEach(({ element, canvas }) => {
@@ -86,10 +87,10 @@ export function createMemoryFlow(root: HTMLElement, images: SceneImage[], motion
     fragmentRequest = requestAnimationFrame(frame);
   }
 
-  function assemble(retained: number[], animate: boolean) {
-    stack.hidden = false;
-    const destination = deck.getBoundingClientRect();
-    deck.replaceChildren(...retained.map((record, rank) => {
+  function assemble(method: typeof methods[number], retained: number[], animate: boolean) {
+    method.stack.hidden = false;
+    const destination = method.deck.getBoundingClientRect();
+    method.deck.replaceChildren(...retained.map((record, rank) => {
       const image = document.createElement('img');
       image.className = 'memory-flow-layer';
       image.src = images[record].thumbnail;
@@ -100,61 +101,53 @@ export function createMemoryFlow(root: HTMLElement, images: SceneImage[], motion
       image.style.setProperty('--pile-rest', `translate(${offset * 8}px, ${offset * 4}px) rotate(${angle}deg)`);
       image.style.setProperty('--pile-layer', String(retained.length - rank));
       if (animate && destination.width > 0) {
-        const source = records[record].image.getBoundingClientRect();
+        const source = method.records[record].image.getBoundingClientRect();
         image.style.setProperty('--pile-start', `translate(${source.left - destination.left}px, ${source.top - destination.top}px) scale(${source.width / destination.width})`);
         image.style.setProperty('--pile-delay', `${rank * 65}ms`);
         image.classList.add('memory-flow-layer-in');
       }
       return image;
     }));
-    summary.textContent = retained.map(index => keyframes[index].title).join(' · ');
-    summary.hidden = false;
   }
-
-  function render(animateDrops: boolean, animateStack: boolean) {
-    cancelAnimationFrame(fragmentRequest);
-    const nextStates = records.map((_, index) => memoryState(strategy, stage, index, windowSize));
-    const retained = nextStates.flatMap((state, index) => state === 'kept' || state === 'current' ? [index] : []);
-    const departing = records.filter(({ image }, index) => animateDrops && nextStates[index] === 'dropped'
-      && (states[index] === 'kept' || states[index] === 'current') && image.complete && image.naturalWidth > 0);
-    records.forEach(({ element, label, canvas }, index) => {
-      const state = nextStates[index];
-      element.dataset.state = state;
-      label.textContent = status[state];
-      element.classList.remove('is-dissolving');
-      canvas.hidden = true;
-    });
-    states = nextStates;
-    count.textContent = complete
-      ? `Final stack · ${retained.length} of ${records.length} keyframes`
-      : `${retained.length} of ${stage + 1} keyframes in context`;
-    if (complete) assemble(retained, animateStack);
-    else {
-      stack.hidden = true;
-      deck.replaceChildren();
-      summary.hidden = true;
-      dissolve(departing);
-    }
-    board.dataset.phase = complete ? 'stack' : 'timeline';
-  }
-
-  policies.forEach(button => button.addEventListener('click', () => {
-    const selected = Number(button.dataset.flowPolicy);
-    if (strategy === selected) return;
-    strategy = selected;
-    policies.forEach(policy => policy.setAttribute('aria-pressed', String(policy === button)));
-    render(false, false);
-  }));
 
   return (nextStage: number, nextWindow: number, finished: boolean) => {
     if (stage === nextStage && windowSize === nextWindow && complete === finished) return;
-    const inView = board.getBoundingClientRect();
-    const animate = !motion.paused && inView.bottom > 0 && inView.top < innerHeight;
-    const animateDrops = animate && !finished && nextStage === stage + 1 && nextWindow === windowSize;
-    const animateStack = animate && finished && !complete;
+    cancelAnimationFrame(fragmentRequest);
+    const advance = !finished && nextStage === stage + 1 && nextWindow === windowSize;
+    const assembleNow = finished && !complete;
     stage = nextStage;
     windowSize = nextWindow;
     complete = finished;
-    render(animateDrops, animateStack);
+    const departing: typeof methods[number]['records'] = [];
+    methods.forEach(method => {
+      const inView = method.board.getBoundingClientRect();
+      const animate = !motion.paused && inView.bottom > 0 && inView.top < innerHeight;
+      const nextStates = method.records.map((_, index) => memoryState(method.strategy, stage, index, windowSize));
+      const retained = nextStates.flatMap((state, index) => state === 'kept' || state === 'current' ? [index] : []);
+      if (animate && advance) {
+        departing.push(...method.records.filter(({ image }, index) => nextStates[index] === 'dropped'
+          && (method.states[index] === 'kept' || method.states[index] === 'current') && image.complete && image.naturalWidth > 0));
+      }
+      method.records.forEach(({ element, canvas }, index) => {
+        const state = nextStates[index];
+        element.dataset.state = state;
+        element.setAttribute('aria-label', `${keyframes[index].title} · ${(index * 3.6).toFixed(1)} s · ${status[state]}`);
+        element.classList.remove('is-dissolving');
+        canvas.hidden = true;
+      });
+      method.states = nextStates;
+      method.count.textContent = complete
+        ? `${retained.length} / ${method.records.length} in final stack`
+        : `${retained.length} / ${stage + 1} in context`;
+      const tokens = retained.reduce((total, record) => total + keyframes[record].tokens, prefixTokens);
+      method.budget.textContent = `${tokens.toLocaleString('en-US')} tokens*`;
+      if (complete) assemble(method, retained, animate && assembleNow);
+      else {
+        method.stack.hidden = true;
+        method.deck.replaceChildren();
+      }
+      method.board.dataset.phase = complete ? 'stack' : 'timeline';
+    });
+    dissolve(departing);
   };
 }

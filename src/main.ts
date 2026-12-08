@@ -81,45 +81,37 @@ root.innerHTML = `
             <p class="tabletop-overlay tabletop-memory"><span>SKIM context</span><strong id="robot-memory"></strong></p>
           </div>
         </div>
-        <div class="controls stage-controls" role="group" aria-label="Task stages">
-          ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}<span>${phaseTime(index)} s</span></button>`).join('')}
-        </div>
-        <div class="stage-current"><span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span><p id="stage" aria-live="polite"></p></div>
         <section class="memory-flow" id="memory-flow" aria-labelledby="memory-flow-title">
           <header class="memory-flow-header">
-            <div><h3 id="memory-flow-title">Memory over time</h3><p>Play the task to see which keyframes stay in context and form the final stack.</p></div>
+            <h3 id="memory-flow-title">Memory over time</h3>
             <button class="button" type="button" data-play-timeline aria-label="Play timeline">▶ Play</button>
           </header>
           <div class="memory-flow-toolbar">
-            <div class="controls" role="group" aria-label="Memory retention policy">
-              ${[2, 1, 0].map(strategy => `<button type="button" data-flow-policy="${strategy}" aria-pressed="${strategy === 2}">${strategies[strategy]}</button>`).join('')}
-            </div>
-            <p class="counter memory-flow-count" role="status"></p>
+            <label class="timeline-scrubber memory-flow-scrubber" for="flow-position">
+              <span>Replay position</span><span class="counter" data-replay-clock aria-hidden="true"></span>
+              <input id="flow-position" type="range" data-timeline-position min="0" max="${endOfTimeline}" value="0" aria-label="Memory replay position">
+            </label>
+            <label class="window-control" for="window-size"><span>Sliding Window retention</span><output id="window-value">3 records</output><input id="window-size" type="range" min="1" max="6" value="3"></label>
           </div>
-          <label class="timeline-scrubber memory-flow-scrubber" for="flow-position">
-            <span>Replay position</span><span class="counter" data-replay-clock aria-hidden="true"></span>
-            <input id="flow-position" type="range" data-timeline-position min="0" max="${endOfTimeline}" value="0" aria-label="Memory replay position">
-          </label>
-          <div class="memory-flow-board" data-phase="timeline">
-            <ol class="memory-flow-grid" aria-label="Keyframes in chronological order">
-              ${keyframes.map(({ title }, index) => `<li class="memory-flow-record" data-flow-record="${index}">
-                <div class="memory-flow-slot"><img width="208" height="122" alt=""><canvas width="338" height="218" aria-hidden="true" hidden></canvas></div>
-                <span class="memory-flow-time">${phaseTime(index)} s</span><span class="memory-flow-name">${title}</span><span class="memory-flow-state"></span>
-              </li>`).join('')}
-            </ol>
-            <div class="memory-flow-stack" aria-hidden="true" hidden><div class="memory-flow-deck"></div></div>
+          <div class="memory-flow-methods">
+            ${strategies.map((method, strategy) => `<section class="memory-flow-method" data-flow-method="${strategy}" aria-labelledby="flow-method-${strategy}">
+              <header><h4 id="flow-method-${strategy}">${method}</h4><span class="memory-flow-budget"></span><span class="memory-flow-count" role="status"></span></header>
+              <div class="memory-flow-board" data-phase="timeline">
+                <ol class="memory-flow-grid" aria-label="${method} keyframes in chronological order">
+                  ${keyframes.map((_, index) => `<li class="memory-flow-record" data-flow-record="${index}">
+                    <div class="memory-flow-slot"><img width="208" height="122" alt=""><canvas width="338" height="218" aria-hidden="true" hidden></canvas></div>
+                  </li>`).join('')}
+                </ol>
+                <div class="memory-flow-stack" aria-hidden="true" hidden><div class="memory-flow-deck"></div></div>
+              </div>
+            </section>`).join('')}
           </div>
-          <p class="memory-flow-summary" hidden></p>
         </section>
-        <div class="retention-clocks" aria-label="One shared scene with three context policies">
-          ${strategies.map((name, index) => `<article class="retention-clock" data-clock="${index}"><canvas width="246" height="126" aria-hidden="true"></canvas><div><strong>${name}</strong><span class="clock-budget"></span></div><p class="clock-cue"></p></article>`).join('')}
-        </div>
-        <p class="motion-note">The policies share one replay. *Token budgets are illustrative and include the shared prompt.</p>
+        <p class="motion-note">*Token budgets are illustrative and include the shared prompt.</p>
         <section class="memory-inspector" aria-labelledby="memory-title">
           <h3 id="memory-title">Which records are in context?</h3>
           <p id="memory-stage" aria-live="polite"></p>
           <p>Select a keyframe to inspect it. The current observation is included in all three strategies.</p>
-          <label class="window-control" for="window-size"><span>Sliding Window retention</span><output id="window-value">3 records</output><input id="window-size" type="range" min="1" max="6" value="3"></label>
           <div class="memory-scroll" role="region" aria-label="Keyframe comparison, scroll horizontally on small screens" tabindex="0">
             <table class="memory-matrix">
               <thead><tr><th scope="col">Strategy</th>
@@ -244,7 +236,6 @@ root.innerHTML = `
   <footer class="shell footer"><a class="wordmark" href="#top">SKIM<span>.</span></a><a href="#top">Back to top ↑</a></footer>
 `;
 
-const stagePanel = root.querySelector<HTMLParagraphElement>('#stage')!;
 const tabletopCanvas = root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!;
 const drawTabletop = createTabletopScene(tabletopCanvas);
 const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
@@ -349,7 +340,6 @@ function renderCosts(step: number) {
 }
 
 function renderStage(index: number) {
-  stagePanel.textContent = tabletopBeats[index].explanation;
   renderMemory(index);
   renderCosts(index);
 }
@@ -366,9 +356,7 @@ function renderComparison(metric: Metric) {
       </div>`).join('')}`;
 }
 
-const stageButtons = root.querySelectorAll<HTMLButtonElement>('[data-stage]');
 const timelineRanges = root.querySelectorAll<HTMLInputElement>('[data-timeline-position]');
-const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
 const playButtons = root.querySelectorAll<HTMLButtonElement>('[data-play-timeline]');
 const replayClocks = root.querySelectorAll<HTMLSpanElement>('#replay-time, [data-replay-clock]');
 const fullReplay = root.querySelector<HTMLButtonElement>('#full-replay')!;
@@ -402,7 +390,7 @@ function showPosition(next: number) {
   replayClocks.forEach(display => { if (display.textContent !== clock) display.textContent = clock; });
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
   const cylinderVisible = drawTabletop(sceneTime);
-  siteMotion.syncReplay(tabletopCanvas, index, retentionWindow, next === endOfTimeline);
+  siteMotion.syncReplay(index, retentionWindow, next === endOfTimeline);
   const memory = index === clearViewStep && cylinderVisible
     ? 'Camera view clear · cylinder revealed'
     : tabletopBeats[index].memory;
@@ -413,8 +401,6 @@ function showPosition(next: number) {
 
   currentStage = index;
   timelineRanges.forEach(range => range.setAttribute('aria-valuetext', tabletopBeats[index].name));
-  stageCount.textContent = `${index + 1} / ${tabletopBeats.length}`;
-  stageButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   renderStage(index);
 }
 
@@ -457,7 +443,6 @@ function togglePlayback() {
 playButtons.forEach(button => button.addEventListener('click', togglePlayback));
 
 timelineRanges.forEach(range => range.addEventListener('input', () => seekPosition(range.valueAsNumber)));
-stageButtons.forEach((button, index) => button.addEventListener('click', () => seekPosition(index * stageUnits)));
 
 frameButtons.forEach((button, index) => button.addEventListener('click', () => {
   stopPlayback();
@@ -479,7 +464,7 @@ root.querySelector<HTMLInputElement>('#window-size')!.addEventListener('input', 
   renderMemory(currentStage);
   shownInterval = -1;
   renderCosts(currentStage);
-  siteMotion.syncReplay(tabletopCanvas, currentStage, retentionWindow, position === endOfTimeline);
+  siteMotion.syncReplay(currentStage, retentionWindow, position === endOfTimeline);
 });
 
 showPosition(0);

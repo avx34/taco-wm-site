@@ -1,6 +1,5 @@
 import './motion.css';
 import { createTabletopScene } from './tabletop';
-import { keyframes, memoryState, prefixTokens, strategies } from './tabletop-memory';
 import { tabletopBeats } from './tabletop-beats';
 import { createStageLibrary } from './stage-library';
 import { createMemoryFlow } from './memory-flow';
@@ -445,9 +444,6 @@ export function createSiteMotion(root: HTMLElement, images: SceneImage[]) {
     }
     glitchRequest = requestAnimationFrame(frame);
   });
-  const clocks = [...root.querySelectorAll<HTMLElement>('[data-clock]')];
-  let previousStage = -1;
-  let previousWindow = -1;
   return {
     memoryChanged(record: number) {
       if (record === selectedRecord) return;
@@ -457,23 +453,8 @@ export function createSiteMotion(root: HTMLElement, images: SceneImage[]) {
       void screen.offsetWidth;
       screen.classList.add('memory-pop');
     },
-    syncReplay(canvas: HTMLCanvasElement, step: number, windowSize: number, complete: boolean) {
+    syncReplay(step: number, windowSize: number, complete: boolean) {
       updateMemoryFlow(step, windowSize, complete);
-      clocks.forEach(clock => {
-        const view = clock.querySelector('canvas')!;
-        view.getContext('2d')!.drawImage(canvas, 0, 0, view.width, view.height);
-      });
-      if (step === previousStage && windowSize === previousWindow) return;
-      previousStage = step; previousWindow = windowSize;
-      clocks.forEach((clock, method) => {
-        const retained = keyframes.filter((_, record) => ['kept', 'current'].includes(memoryState(method, step, record, windowSize)));
-        const tokens = prefixTokens + retained.reduce((sum, record) => sum + record.tokens, 0);
-        clock.querySelector('.clock-budget')!.textContent = `${retained.length} records · ${tokens.toLocaleString('en-US')} tokens*`;
-        const available = memoryState(method, step, 0, windowSize) !== 'dropped';
-        clock.dataset.cue = available ? 'available' : 'dropped';
-        clock.querySelector('.clock-cue')!.textContent = available ? 'Routing rule available' : 'Routing rule outside the window';
-        clock.setAttribute('aria-label', `${strategies[method]}, ${retained.length} retained records, ${tokens} illustrative tokens`);
-      });
     },
   };
 }
