@@ -65,11 +65,11 @@ root.innerHTML = `
       <div class="timeline panel">
         <div class="tabletop-player" aria-label="Illustrative tabletop replay">
           <div class="timeline-row">
-            <button id="play-stage" class="button primary play" type="button" aria-label="Play timeline">▶ Play</button>
+            <button id="play-stage" class="button primary play" type="button" data-play-timeline aria-label="Play timeline">▶ Play</button>
             <label class="timeline-scrubber" for="stage-range">
               <span>Replay position</span>
               <span class="counter" id="replay-time" aria-hidden="true"></span>
-              <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
+              <input id="stage-range" type="range" data-timeline-position min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
             </label>
             <button id="full-replay" class="button replay-full" type="button" aria-label="Full screen" hidden>⛶</button>
           </div>
@@ -85,6 +85,32 @@ root.innerHTML = `
           ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}<span>${phaseTime(index)} s</span></button>`).join('')}
         </div>
         <div class="stage-current"><span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span><p id="stage" aria-live="polite"></p></div>
+        <section class="memory-flow" id="memory-flow" aria-labelledby="memory-flow-title">
+          <header class="memory-flow-header">
+            <div><h3 id="memory-flow-title">Memory over time</h3><p>Play the task to see which keyframes stay in context and form the final stack.</p></div>
+            <button class="button" type="button" data-play-timeline aria-label="Play timeline">▶ Play</button>
+          </header>
+          <div class="memory-flow-toolbar">
+            <div class="controls" role="group" aria-label="Memory retention policy">
+              ${[2, 1, 0].map(strategy => `<button type="button" data-flow-policy="${strategy}" aria-pressed="${strategy === 2}">${strategies[strategy]}</button>`).join('')}
+            </div>
+            <p class="counter memory-flow-count" role="status"></p>
+          </div>
+          <label class="timeline-scrubber memory-flow-scrubber" for="flow-position">
+            <span>Replay position</span><span class="counter" data-replay-clock aria-hidden="true"></span>
+            <input id="flow-position" type="range" data-timeline-position min="0" max="${endOfTimeline}" value="0" aria-label="Memory replay position">
+          </label>
+          <div class="memory-flow-board" data-phase="timeline">
+            <ol class="memory-flow-grid" aria-label="Keyframes in chronological order">
+              ${keyframes.map(({ title }, index) => `<li class="memory-flow-record" data-flow-record="${index}">
+                <div class="memory-flow-slot"><img width="208" height="122" alt=""><canvas width="338" height="218" aria-hidden="true" hidden></canvas></div>
+                <span class="memory-flow-time">${phaseTime(index)} s</span><span class="memory-flow-name">${title}</span><span class="memory-flow-state"></span>
+              </li>`).join('')}
+            </ol>
+            <div class="memory-flow-stack" aria-hidden="true" hidden><div class="memory-flow-deck"></div></div>
+          </div>
+          <p class="memory-flow-summary" hidden></p>
+        </section>
         <div class="retention-clocks" aria-label="One shared scene with three context policies">
           ${strategies.map((name, index) => `<article class="retention-clock" data-clock="${index}"><canvas width="246" height="126" aria-hidden="true"></canvas><div><strong>${name}</strong><span class="clock-budget"></span></div><p class="clock-cue"></p></article>`).join('')}
         </div>
@@ -341,10 +367,10 @@ function renderComparison(metric: Metric) {
 }
 
 const stageButtons = root.querySelectorAll<HTMLButtonElement>('[data-stage]');
-const stageRange = root.querySelector<HTMLInputElement>('#stage-range')!;
+const timelineRanges = root.querySelectorAll<HTMLInputElement>('[data-timeline-position]');
 const stageCount = root.querySelector<HTMLSpanElement>('#stage-count')!;
-const playButton = root.querySelector<HTMLButtonElement>('#play-stage')!;
-const replayTime = root.querySelector<HTMLSpanElement>('#replay-time')!;
+const playButtons = root.querySelectorAll<HTMLButtonElement>('[data-play-timeline]');
+const replayClocks = root.querySelectorAll<HTMLSpanElement>('#replay-time, [data-replay-clock]');
 const fullReplay = root.querySelector<HTMLButtonElement>('#full-replay')!;
 const player = root.querySelector<HTMLDivElement>('.tabletop-player')!;
 if (document.fullscreenEnabled && player.requestFullscreen) {
@@ -366,16 +392,17 @@ let playback: number | undefined;
 function showPosition(next: number) {
   position = next;
   const index = Math.min(lastStage, Math.floor(next / stageUnits));
-  stageRange.value = String(Math.round(next));
+  const sliderPosition = String(Math.round(next));
+  timelineRanges.forEach(range => { if (range.value !== sliderPosition) range.value = sliderPosition; });
   const seconds = Math.floor(next / stageUnits * stageDuration / 1000);
   const total = Math.floor(tabletopBeats.length * stageDuration / 1000);
   const clock = `0:${String(seconds).padStart(2, '0')} / 0:${total}`;
   const count = `${placedCount(next / stageUnits)} / 3 sorted`;
   if (sortCount.textContent !== count) sortCount.textContent = count;
-  if (replayTime.textContent !== clock) replayTime.textContent = clock;
+  replayClocks.forEach(display => { if (display.textContent !== clock) display.textContent = clock; });
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
   const cylinderVisible = drawTabletop(sceneTime);
-  siteMotion.syncReplay(tabletopCanvas, index, retentionWindow);
+  siteMotion.syncReplay(tabletopCanvas, index, retentionWindow, next === endOfTimeline);
   const memory = index === clearViewStep && cylinderVisible
     ? 'Camera view clear · cylinder revealed'
     : tabletopBeats[index].memory;
@@ -385,7 +412,7 @@ function showPosition(next: number) {
   if (index === currentStage) return;
 
   currentStage = index;
-  stageRange.setAttribute('aria-valuetext', tabletopBeats[index].name);
+  timelineRanges.forEach(range => range.setAttribute('aria-valuetext', tabletopBeats[index].name));
   stageCount.textContent = `${index + 1} / ${tabletopBeats.length}`;
   stageButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === index)));
   renderStage(index);
@@ -394,8 +421,11 @@ function showPosition(next: number) {
 function stopPlayback() {
   if (playback !== undefined) window.cancelAnimationFrame(playback);
   playback = undefined;
-  playButton.textContent = position === endOfTimeline ? '↻ Replay' : '▶ Play';
-  playButton.setAttribute('aria-label', position === endOfTimeline ? 'Replay timeline' : 'Play timeline');
+  const finished = position === endOfTimeline;
+  playButtons.forEach(button => {
+    button.textContent = finished ? '↻ Replay' : '▶ Play';
+    button.setAttribute('aria-label', finished ? 'Replay timeline' : 'Play timeline');
+  });
 }
 
 function seekPosition(next: number) {
@@ -403,14 +433,16 @@ function seekPosition(next: number) {
   stopPlayback();
 }
 
-playButton.addEventListener('click', () => {
+function togglePlayback() {
   if (playback !== undefined) {
     stopPlayback();
     return;
   }
   if (position === endOfTimeline) showPosition(0);
-  playButton.textContent = 'Ⅱ Pause';
-  playButton.setAttribute('aria-label', 'Pause timeline');
+  playButtons.forEach(button => {
+    button.textContent = 'Ⅱ Pause';
+    button.setAttribute('aria-label', 'Pause timeline');
+  });
   const start = performance.now();
   const initialPosition = position;
   function advance(now: number) {
@@ -420,9 +452,11 @@ playButton.addEventListener('click', () => {
     else playback = window.requestAnimationFrame(advance);
   }
   playback = window.requestAnimationFrame(advance);
-});
+}
 
-stageRange.addEventListener('input', () => seekPosition(stageRange.valueAsNumber));
+playButtons.forEach(button => button.addEventListener('click', togglePlayback));
+
+timelineRanges.forEach(range => range.addEventListener('input', () => seekPosition(range.valueAsNumber)));
 stageButtons.forEach((button, index) => button.addEventListener('click', () => seekPosition(index * stageUnits)));
 
 frameButtons.forEach((button, index) => button.addEventListener('click', () => {
@@ -445,7 +479,7 @@ root.querySelector<HTMLInputElement>('#window-size')!.addEventListener('input', 
   renderMemory(currentStage);
   shownInterval = -1;
   renderCosts(currentStage);
-  siteMotion.syncReplay(tabletopCanvas, currentStage, retentionWindow);
+  siteMotion.syncReplay(tabletopCanvas, currentStage, retentionWindow, position === endOfTimeline);
 });
 
 showPosition(0);

@@ -3,6 +3,7 @@ import { createTabletopScene } from './tabletop';
 import { keyframes, memoryState, prefixTokens, strategies } from './tabletop-memory';
 import { tabletopBeats } from './tabletop-beats';
 import { createStageLibrary } from './stage-library';
+import { createMemoryFlow } from './memory-flow';
 
 export type SceneImage = { full: string; thumbnail: string };
 type Draw = (time: number, delta: number) => void;
@@ -402,6 +403,7 @@ export function createSiteMotion(root: HTMLElement, images: SceneImage[]) {
   createComposition(root, motion);
   createReveals(root, motion);
   createStageLibrary(root, images, motion);
+  const updateMemoryFlow = createMemoryFlow(root, images, motion);
 
   const preview = root.querySelector<HTMLImageElement>('#memory-image')!;
   const glitch = root.querySelector<HTMLCanvasElement>('#memory-glitch')!;
@@ -455,7 +457,8 @@ export function createSiteMotion(root: HTMLElement, images: SceneImage[]) {
       void screen.offsetWidth;
       screen.classList.add('memory-pop');
     },
-    syncReplay(canvas: HTMLCanvasElement, step: number, windowSize: number) {
+    syncReplay(canvas: HTMLCanvasElement, step: number, windowSize: number, complete: boolean) {
+      updateMemoryFlow(step, windowSize, complete);
       clocks.forEach(clock => {
         const view = clock.querySelector('canvas')!;
         view.getContext('2d')!.drawImage(canvas, 0, 0, view.width, view.height);
