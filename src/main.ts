@@ -33,28 +33,37 @@ root.innerHTML = `
     </nav>
   </div></header>
   <main id="main">
-    <section class="hero" id="top" aria-labelledby="title"><div class="shell hero-inner">
-      <div>
-        <p class="eyebrow">Selective Key Information Management</p>
-        <h1 id="title">SKIM<span>.</span></h1>
-        <p class="subtitle">Selection, Not Compression: Adaptive Context Management for Embodied Agents in Long-Horizon Manipulation</p>
+    <section class="hero" id="top" aria-labelledby="title">
+      <div class="hero-wall" aria-hidden="true">
+        ${[2, 1, 7, 4, 6, 5, 4, 8, 6, 3, 7, 3, 1, 2, 8].map((frame, index) => `
+          <div class="hero-tile${index === 7 ? ' hero-tile-focus' : ''}"><img data-hero-frame="${frame}" alt="" width="${tabletopWidth}" height="${tabletopHeight}"></div>
+        `).join('')}
+      </div>
+      <div class="shell hero-inner">
+        <p class="eyebrow">SKIM / Selective Key Information Management</p>
+        <h1 id="title"><span>Selection,</span> <span>Not Compression</span></h1>
+        <p class="subtitle">Adaptive Context Management for Embodied Agents<br class="hero-break"> in Long-Horizon Manipulation</p>
         <p class="insight">An early instruction can determine a late action. SKIM keeps that instruction available as the robot’s history grows.</p>
         <div class="actions"><a class="button primary" href="#glance">Play the timeline <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
-        <details><summary>Abstract</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
+        <details class="abstract"><summary>Abstract</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
       </div>
-      <figure class="hero-figure">
-        <figcaption>How SKIM builds the next context</figcaption>
-        <div class="context-line"><span>01</span><div><small>Fixed</small><strong>Static prefix</strong></div></div>
-        <div class="context-line selected"><span>02</span><div><small>Selected</small><strong>Key history</strong><div class="chips"><span>Vision</span><span>Plans</span><span>Actions</span><span>Experience</span></div></div></div>
-        <div class="context-line"><span>03</span><div><small>Latest</small><strong>Current observation</strong></div></div>
-        <p class="figure-note">Conceptual diagram</p>
-      </figure>
-    </div></section>
-    <section class="band" id="glance"><div class="shell section">
-      <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-      <p class="intro">Sort three objects into three containers. Open the lids, clear the camera’s view, then use an instruction from the start to place the newly visible object.</p>
+    </section>
+    <section class="shell section" id="glance">
+      <header class="section-head">
+        <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
+        <p class="intro">Sort three objects into three containers. Open the lids, clear the camera’s view, then use an instruction from the start to place the newly visible object.</p>
+      </header>
       <div class="timeline panel">
         <div class="tabletop-player" aria-label="Illustrative tabletop replay">
+          <div class="timeline-row">
+            <button id="play-stage" class="button primary play" type="button" aria-label="Play timeline">▶ Play</button>
+            <label class="timeline-scrubber" for="stage-range">
+              <span>Replay position</span>
+              <span class="counter" id="replay-time" aria-hidden="true"></span>
+              <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
+            </label>
+            <button id="full-replay" class="button replay-full" type="button" aria-label="Full screen" hidden>⛶</button>
+          </div>
           <div class="tabletop-screen">
             <canvas id="tabletop-canvas" width="${tabletopWidth}" height="${tabletopHeight}" aria-hidden="true"></canvas>
             <p class="tabletop-overlay tabletop-task"><span>Task</span>Sort the ring, cube and cylinder into A, B and C.</p>
@@ -62,18 +71,11 @@ root.innerHTML = `
             <p class="tabletop-overlay tabletop-count" id="sort-count">0 / 3 sorted</p>
             <p class="tabletop-overlay tabletop-memory"><span>SKIM context</span><strong id="robot-memory"></strong></p>
           </div>
-          <div class="timeline-row">
-            <button id="play-stage" class="play" type="button" aria-label="Play timeline">▶ Play</button>
-            <input id="stage-range" type="range" min="0" max="${endOfTimeline}" value="0" aria-label="Replay position">
-            <span class="counter" id="replay-time" aria-hidden="true"></span>
-            <button id="full-replay" class="replay-full" type="button" aria-label="Full screen" hidden>⛶</button>
-          </div>
         </div>
-      <div class="controls stage-controls" aria-label="Illustrative task stages">
-        <span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span>
-        ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}</button>`).join('')}
-      </div>
-      <div id="stage" aria-live="polite"></div>
+        <div class="controls stage-controls" role="group" aria-label="Task stages">
+          ${tabletopBeats.map((step, index) => `<button type="button" data-stage="${index}" aria-pressed="${index === 0}">${step.name}<span>${phaseTime(index)} s</span></button>`).join('')}
+        </div>
+        <div class="stage-current"><span class="counter" id="stage-count">1 / ${tabletopBeats.length}</span><p id="stage" aria-live="polite"></p></div>
         <section class="memory-inspector" aria-labelledby="memory-title">
           <h3 id="memory-title">Which records are in context?</h3>
           <p id="memory-stage" aria-live="polite"></p>
@@ -109,27 +111,39 @@ root.innerHTML = `
         </section>
         <section class="interval-cost" aria-labelledby="cost-title">
           <h3 id="cost-title">Estimated compute by interval</h3>
-          <div class="controls cost-controls" aria-label="Replay interval">
+          <div class="controls cost-controls" role="group" aria-label="Replay interval">
             ${intervals.map((interval, index) => `<button type="button" data-interval="${index}" aria-pressed="false">
               ${interval.name} <span>${intervalTime(interval.first, interval.end)}</span>
             </button>`).join('')}
           </div>
           <p id="cost-summary" aria-live="polite"></p>
-          <table class="cost-table">
-            <thead><tr><th scope="col">Strategy</th><th scope="col">Input tokens</th><th scope="col">Attention work (proxy)</th></tr></thead>
-            <tbody id="cost-rows"></tbody>
-          </table>
+          <div class="cost-scroll" role="region" aria-label="Interval compute comparison" tabindex="0">
+            <table class="cost-table">
+              <thead><tr><th scope="col">Strategy</th><th scope="col">Input tokens</th><th scope="col">Attention work (proxy)</th></tr></thead>
+              <tbody id="cost-rows"></tbody>
+            </table>
+          </div>
           <details class="cost-method"><summary>How the estimate is calculated</summary>
-            <p>Each stage makes one hypothetical model request. Each request includes a ${prefixTokens}-token shared prompt plus its available records. The routing rule is budgeted at 48 tokens; each illustrated visual record uses 192–224 tokens. Input tokens are summed over the selected interval.</p>
-            <p>Attention work sums <code>n × (n + 1) / 2</code> token pairs per request for dense causal attention at input length <code>n</code>. This estimate assumes no cache reuse and excludes generation and tool calls. It does not report measured FLOPs, latency, or experiment results.</p>
+            <p>Each stage makes one hypothetical model request. Each request includes a ${prefixTokens}-token shared prompt plus its available records. The routing rule is budgeted at 48 tokens. Each illustrated visual record uses 192–224 tokens. Input tokens are summed over the selected interval.</p>
+            <p>Attention work sums <code>n × (n + 1) / 2</code> token pairs per request for dense causal attention at input length <code>n</code>. This estimate assumes no cache reuse and excludes generation and tool calls. The values illustrate how retained records affect the input budget.</p>
           </details>
         </section>
         <p class="timeline-note">Illustrative replay and compute estimates. The scene follows SKIM; the comparison applies three retention rules to the same records.</p>
       </div>
-    </div></section>
+    </section>
     <section class="shell section" id="method">
-      <p class="eyebrow">Method</p><h2>Select the useful records. Keep the prefix stable.</h2>
-      <p class="intro">SKIM scores a mixed history, preserves the order of the selected records, and adjusts how much to keep as the task changes.</p>
+      <header class="section-head">
+        <p class="eyebrow">Method</p><h2>Select the useful records. Keep the prefix stable.</h2>
+        <p class="intro">SKIM scores a mixed history, preserves the order of the selected records, and adjusts how much to keep as the task changes.</p>
+      </header>
+      <figure class="panel context-figure">
+        <figcaption>How SKIM builds the next context</figcaption>
+        <div class="context-parts">
+          <div class="context-part"><small>Fixed</small><strong>Static prefix</strong></div>
+          <div class="context-part selected"><small>Selected</small><strong>Key history</strong><p>Vision · Plans · Actions · Experience</p></div>
+          <div class="context-part"><small>Latest</small><strong>Current observation</strong></div>
+        </div>
+      </figure>
       <div class="grid four">
         <article class="panel"><h3>Mixed History</h3><p>Collect visual history, plans, action feedback and experience as the task progresses.</p></article>
         <article class="panel"><h3>Select</h3><p>Score records within each modality and retain the smallest ranked subset that reaches the relevance coverage threshold.</p></article>
@@ -137,41 +151,49 @@ root.innerHTML = `
         <article class="panel"><h3>Retention Policy</h3><p>SKIM-Zero uses a preset coverage threshold. SKIM-Adapt adjusts the threshold to the task stage.</p></article>
       </div>
     </section>
-    <section class="band"><div class="shell section" id="experiments">
-      <p class="eyebrow">Overview &amp; Experiments</p><h2>From tabletop to simulation</h2>
+    <section class="shell section" id="experiments">
+      <header class="section-head"><p class="eyebrow">Overview &amp; Experiments</p><h2>From tabletop to simulation</h2></header>
       <div class="grid two">
         <article class="panel"><h3>Real-world policy</h3><p>Organize Tabletop is a long-horizon task that requires the robot to arrange 12 objects. The README summarizes the task-level token and latency comparison below.</p><p class="status">Task recordings and synchronized camera views pending.</p><a href="#context">See the tabletop totals ↓</a></article>
         <article class="panel"><h3>Simulation baselines</h3><p>The planned comparison pairs Full History, Sliding Window, Agent Self-Summarization and SKIM on one task with the same starting state.</p><p class="status">Synchronized comparison recordings pending.</p><a href="#results">See the reported simulation results ↓</a></article>
       </div>
-    </div></section>
-    <section class="shell section" id="context">
-      <p class="eyebrow">Context Consumption</p><h2>How much context does one tabletop task use?</h2>
-      <p class="intro">Organize Tabletop / 12-Object Arrangement. Approximate totals reported in the project README. Per-step traces, retained-record counts and episode identifiers are pending.</p>
-      <div class="controls" aria-label="Comparison metric">
-        <button type="button" data-metric="tokens" aria-pressed="true">Input tokens</button>
-        <button type="button" data-metric="latency" aria-pressed="false">Latency</button>
-      </div>
-      <div id="comparison" class="panel bars" aria-live="polite"></div>
     </section>
-    <section class="band" id="results"><div class="shell section">
-      <p class="eyebrow">Results</p><h2>Less context, higher task success.</h2>
-      <p class="intro">Aggregate values reported in the project README. Original figures, full tables and ablations are pending.</p>
+    <section class="shell section" id="context">
+      <header class="section-head">
+        <p class="eyebrow">Context Consumption</p><h2>How much context does one tabletop task use?</h2>
+        <p class="intro">Organize Tabletop / 12-Object Arrangement. Approximate totals reported in the project README. Per-step traces, retained-record counts and episode identifiers are pending.</p>
+      </header>
+      <div class="panel chart-panel">
+        <div class="controls metric-controls" role="group" aria-label="Comparison metric">
+          <button type="button" data-metric="tokens" aria-pressed="true">Input tokens</button>
+          <button type="button" data-metric="latency" aria-pressed="false">Latency</button>
+        </div>
+        <div id="comparison" aria-live="polite"></div>
+      </div>
+    </section>
+    <section class="shell section" id="results">
+      <header class="section-head">
+        <p class="eyebrow">Results</p><h2>Less context, higher task success.</h2>
+        <p class="intro">Aggregate values reported in the project README. Original figures, full tables and ablations are pending.</p>
+      </header>
       <div class="grid two">${groups.map(group => `
         <article class="panel results"><h3>${group.title}</h3>
           <dl>${group.numbers.map(([value, label]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
         </article>`).join('')}
       </div>
-    </div></section>
-    <section class="shell section ending" id="conclusion">
-      <h2>Conclusion</h2>
-      <p>SKIM selects key context while retaining a stable prefix for cache reuse. Adaptive retention lets the amount of history change with the task stage. The reported evaluation covers fixed goals and tabletop settings. Future work includes goals that change during execution and a wider range of embodied platforms.</p>
+    </section>
+    <section class="shell section" id="conclusion">
+      <header class="section-head">
+        <h2>Conclusion</h2>
+        <p class="intro">SKIM selects key context while retaining a stable prefix for cache reuse. Adaptive retention lets the amount of history change with the task stage. The reported evaluation covers fixed goals and tabletop settings. Future work includes goals that change during execution and a wider range of embodied platforms.</p>
+      </header>
       <div class="citation" id="citation"><h3>BibTeX</h3><p>Camera-ready citation pending.</p></div>
     </section>
   </main>
   <footer class="shell footer"><a class="wordmark" href="#top">SKIM<span>.</span></a><a href="#top">Back to top ↑</a></footer>
 `;
 
-const stagePanel = root.querySelector<HTMLDivElement>('#stage')!;
+const stagePanel = root.querySelector<HTMLParagraphElement>('#stage')!;
 const drawTabletop = createTabletopScene(root.querySelector<HTMLCanvasElement>('#tabletop-canvas')!);
 const robotAction = root.querySelector<HTMLElement>('#robot-action')!;
 const robotMemory = root.querySelector<HTMLElement>('#robot-memory')!;
@@ -195,10 +217,10 @@ const snapshotContext = snapshot.getContext('2d');
 const images = keyframes.map((frame, index) => {
   renderSnapshot(index);
   if (index === 0 && snapshotContext) {
-    snapshotContext.fillStyle = '#101617';
+    snapshotContext.fillStyle = '#111113';
     snapshotContext.fillRect(42, 36, 327, 56);
     snapshotContext.font = '600 15px monospace';
-    snapshotContext.fillStyle = '#68d4d2';
+    snapshotContext.fillStyle = '#3fd6c4';
     snapshotContext.fillText('Ring → A · Cube → B · Cylinder → C', 54, 70);
   }
   const full = snapshot.toDataURL();
@@ -211,6 +233,10 @@ const images = keyframes.map((frame, index) => {
   const y = Math.max(0, Math.min(snapshot.height - cropHeight, snapshot.height * frame.focus[1] / 100 - cropHeight / 2));
   thumbnail.getContext('2d')?.drawImage(snapshot, x, y, cropWidth, cropHeight, 0, 0, thumbnail.width, thumbnail.height);
   return { full, thumbnail: thumbnail.toDataURL() };
+});
+
+root.querySelectorAll<HTMLImageElement>('[data-hero-frame]').forEach(image => {
+  image.src = images[Number(image.dataset.heroFrame)].full;
 });
 
 function selectFrame(record: number, step: number) {

@@ -31,8 +31,8 @@ const objectEnd = {
 } satisfies Record<ObjectName, Point>;
 
 const color = {
-  line: '#b1bcc4', dim: '#626d76', grid: '#222a2f',
-  teal: '#68d4d2', faintTeal: '#32696c', pale: '#e8edf0', panel: '#151d22',
+  line: '#b8b8bd', dim: '#6d6d73', grid: '#222225',
+  teal: '#3fd6c4', faintTeal: '#28685f', pale: '#f5f5f7', panel: '#111113',
 };
 
 const ease = (value: number) => {
@@ -155,7 +155,7 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
   function box(p: Point, w: number, d: number, h: number, tone: string, open = false) {
     const bottom = rect(p, w, d);
     const top = bottom.map(vertex => lift(vertex, h));
-    if (open) surface(bottom, tone, '#0b1114');
+    if (open) surface(bottom, tone, '#070708');
     else surface(top, tone);
     for (let i = 0; i < 4; i++) {
       const next = (i + 1) % 4;
@@ -170,7 +170,7 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
     const hole = circle(p, .078);
     for (let i = 0; i < outer.length; i++) {
       const next = (i + 1) % outer.length;
-      view.surface([outer[i], outer[next], inner[next], inner[i]], '#25363b');
+      view.surface([outer[i], outer[next], inner[next], inner[i]], '#1a2422');
       view.surface([bottom[i], bottom[next], outer[next], outer[i]], color.panel);
       view.surface([hole[i], hole[next], inner[next], inner[i]], color.panel);
     }
@@ -180,7 +180,7 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
   function drawCylinder(p: Point, tone: string) {
     const bottom = circle(p, .106);
     const top = circle(lift(p, cylinderHeight), .106);
-    surface(top, tone, '#25363b');
+    surface(top, tone, '#1a2422');
     for (let i = 0; i < top.length; i++) {
       const next = (i + 1) % top.length;
       view.surface([bottom[i], bottom[next], top[next], top[i]], color.panel);
@@ -211,7 +211,7 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
 
   function joint(p: Point, radius: number) {
     const points = circle(p, radius);
-    surface(points, color.line, '#101619');
+    surface(points, color.line, '#101012');
   }
 
   return (time: number) => {
