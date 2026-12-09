@@ -1,3 +1,5 @@
+import { records, selectNC } from './request-selection';
+import { paintFragments } from './memory-fragments';
 import './motion.css';
 import { createTabletopScene } from './tabletop';
 import { tabletopBeats } from './tabletop-beats';
@@ -82,114 +84,51 @@ function createMotionRuntime(root: HTMLElement) {
 
 function createHero(root: HTMLElement, motion: MotionRuntime) {
   const hero = root.querySelector<HTMLElement>('.hero')!;
-  const wall = hero.querySelector<HTMLElement>('.hero-wall')!;
-  const film = hero.querySelector<HTMLElement>('.hero-film')!;
-  const canvas = film.querySelector('canvas')!;
-  const context = canvas.getContext('2d')!;
-  const caption = film.querySelector<HTMLElement>('.film-caption')!;
-  const clock = film.querySelector<HTMLElement>('.film-time')!;
-  const focus = hero.querySelector<HTMLElement>('.hero-tile-focus')!;
   const skip = hero.querySelector<HTMLButtonElement>('#intro-skip')!;
   const replay = hero.querySelector<HTMLButtonElement>('#intro-replay')!;
-  const liveTiles = [2, 7, 12].map(index => {
-    const tile = hero.querySelectorAll<HTMLElement>('.hero-tile')[index];
-    const view = document.createElement('canvas');
-    view.width = 410; view.height = 210;
-    tile.append(view);
-    return { view, context: view.getContext('2d')!, offset: index % 9 };
+  const keep = selectNC(records);
+  const tiles = [...hero.querySelectorAll<HTMLElement>('[data-wall-record]')].map((element, i) => {
+    const texture = document.createElement('canvas');
+    texture.width = 208; texture.height = 122;
+    const ctx = texture.getContext('2d')!;
+    ctx.fillStyle = '#171a23'; ctx.fillRect(0, 0, 208, 122);
+    ctx.strokeStyle = '#535e78'; ctx.strokeRect(0, 0, 208, 122);
+    ctx.fillStyle = '#adb6c9'; ctx.font = '10px monospace'; ctx.fillText(`STATE ${i + 1} / ${records[i].modality}`, 9, 42);
+    ctx.fillStyle = '#f5f5f7'; ctx.font = 'bold 12px sans-serif'; ctx.fillText(records[i].title, 9, 68);
+    return { element, image: texture, canvas: element.querySelector('canvas')!, kept: keep.has(i) };
   });
   let elapsed = 0;
-  let readyAge = 0;
-  let phase = 'ready';
-  let lastFrame = -1;
-  let seen = false;
-  try { seen = sessionStorage.getItem('skim-intro-seen') === '1'; } catch { /* A blocked session store still permits the intro. */ }
+  let active = false;
   function finish() {
-    phase = 'ready';
-    hero.dataset.intro = phase;
-    wall.style.setProperty('--wall-tilt', '16deg');
-    film.style.visibility = 'hidden';
-    skip.hidden = true;
-    replay.hidden = false;
-    hero.classList.toggle('logo-on', seen || motion.reduced);
-    readyAge = 0;
-    try { sessionStorage.setItem('skim-intro-seen', '1'); } catch { /* The scene remains usable without persistence. */ }
+    active = false; hero.dataset.wallPhase = 'selected'; skip.hidden = true; replay.hidden = false;
+    tiles.forEach(tile => { tile.canvas.hidden = true; tile.element.dataset.wallState = tile.kept ? 'selected' : 'omitted'; });
   }
   function start() {
     if (motion.reduced) { finish(); return; }
-    phase = 'shot';
-    seen = false;
-    hero.classList.remove('logo-on');
-    elapsed = 0;
-    lastFrame = -1;
-    hero.dataset.intro = phase;
-    film.style.visibility = '';
-    film.style.transform = '';
-    film.style.opacity = '1';
-    skip.hidden = false;
-    replay.hidden = true;
+    active = true; elapsed = 0; hero.dataset.wallPhase = 'all'; skip.hidden = false; replay.hidden = true;
+    tiles.forEach(tile => { tile.canvas.hidden = true; tile.element.dataset.wallState = 'candidate'; });
     motion.refresh();
   }
   skip.addEventListener('click', finish);
-  replay.addEventListener('click', () => { hero.scrollIntoView({ behavior: motion.reduced ? 'instant' : 'smooth' }); start(); });
-  const hurry = () => { if (phase !== 'ready') finish(); };
-  addEventListener('wheel', hurry, { passive: true });
-  addEventListener('touchmove', hurry, { passive: true });
-  root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach(link => link.addEventListener('click', hurry));
-  addEventListener('keydown', event => { if (event.key === 'Escape' || event.key === 'PageDown') hurry(); });
-  if (seen || location.hash || motion.reduced || scrollY > 10) finish();
-  else start();
-
-  motion.watch(hero, (time, delta) => {
-    if (motion.reduced) { finish(); return; }
+  replay.addEventListener('click', () => { hero.scrollIntoView({ behavior: 'instant' }); start(); });
+  root.querySelectorAll<HTMLAnchorElement>('a[href^="#"]').forEach(link => link.addEventListener('click', () => { if (active) finish(); }));
+  if (location.hash || motion.reduced) finish(); else start();
+  motion.watch(hero, (_, delta) => {
+    if (motion.reduced) { if (active) finish(); return; }
+    if (!active || !delta) return;
     elapsed += delta;
-    if (phase !== 'ready') {
-      const shots = [
-        { start: 0, position: 1.8, text: 'Open the lid.' },
-        { start: 1.8, position: 4, text: 'Keep the useful history.' },
-        { start: 3.6, position: 5, text: 'Reveal what was hidden.' },
-        { start: 5.4, position: 7, text: 'Recall the first instruction.' },
-      ];
-      const shot = shots.filter(item => item.start <= elapsed).at(-1)!;
-      const position = shot.position + clamp((elapsed - shot.start) / 1.8) * .92;
-      if (Math.floor(elapsed * 12) !== lastFrame) {
-        context.drawImage(motion.frame(position), 0, 0);
-        lastFrame = Math.floor(elapsed * 12);
-      }
-      if (caption.textContent !== shot.text) {
-        caption.textContent = shot.text;
-        caption.classList.remove('caption-in');
-        void caption.offsetWidth;
-        caption.classList.add('caption-in');
-      }
-      clock.textContent = `${elapsed.toFixed(1)} s · illustrative replay`;
-      if (elapsed >= 7.2) {
-        phase = 'pull';
-        hero.dataset.intro = phase;
-        const progress = clamp((elapsed - 7.2) / 2.6);
-        const easing = 1 - Math.pow(1 - progress, 3);
-        wall.style.setProperty('--wall-tilt', `${16 * smooth((progress - .3) / .7)}deg`);
-        const target = focus.getBoundingClientRect();
-        const bounds = hero.getBoundingClientRect();
-        const scaleX = target.width / Math.max(1, bounds.width);
-        const scaleY = target.height / Math.max(1, bounds.height);
-        film.style.transform = `translate3d(${(target.left - bounds.left) * easing}px,${(target.top - bounds.top) * easing}px,0) scale(${1 + (scaleX - 1) * easing},${1 + (scaleY - 1) * easing})`;
-        film.style.opacity = String(1 - smooth((progress - .75) / .25));
-        if (progress === 1) finish();
-      }
-    }
-    if (phase === 'ready') {
-      readyAge += delta;
-      if (readyAge > 1.2) hero.classList.add('logo-on');
-      const leave = clamp(-hero.getBoundingClientRect().top / Math.max(1, hero.clientHeight));
-      hero.style.setProperty('--hero-leave', String(leave));
-      if (Math.floor(time * 6) !== lastFrame) {
-        liveTiles.forEach(({ view, context: tileContext, offset }) => {
-          tileContext.drawImage(motion.frame((time / 3.6 + offset) % 9), 0, 0, view.width, view.height);
-        });
-        lastFrame = Math.floor(time * 6);
-      }
-    }
+    if (elapsed >= 2.9) { finish(); return; }
+    if (elapsed < 1.2) return;
+    hero.dataset.wallPhase = 'filtering';
+    tiles.forEach((tile, i) => {
+      if (tile.kept) { tile.element.dataset.wallState = 'selected'; return; }
+      const progress = (elapsed - 1.42 - (i % 5) * .1) / .85;
+      if (progress >= 1) { tile.element.dataset.wallState = 'omitted'; tile.canvas.hidden = true; }
+      else if (progress >= 0) {
+        tile.element.dataset.wallState = 'dissolving'; tile.canvas.hidden = false;
+        paintFragments(tile.canvas, tile.image, progress);
+      } else tile.element.dataset.wallState = 'flash';
+    });
   });
 }
 
@@ -247,7 +186,8 @@ function createObservationStrip(root: HTMLElement, motion: MotionRuntime) {
 
 function createGlyphs(root: HTMLElement, motion: MotionRuntime) {
   const hash = (value: number) => { const wave = Math.sin(value * 127.1 + 311.7) * 43758.5453; return wave - Math.floor(wave); };
-  ['glance', 'method', 'context', 'results'].forEach((id, icon) => {
+  ['method', 'context', 'results'].forEach((id, index) => {
+    const icon = index + 1;
     const header = root.querySelector<HTMLElement>(`#${id} .section-head`)!;
     const canvas = document.createElement('canvas');
     canvas.width = 360; canvas.height = 240;

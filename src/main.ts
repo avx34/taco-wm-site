@@ -1,8 +1,11 @@
+import { mountRequestDemo, requestDemoMarkup } from './request-demo';
+import { records } from './request-selection';
+import { createPixelStack } from './pixel-stack';
 import './styles.css';
 import { createSiteMotion } from './site-motion';
 import { createTabletopScene } from './tabletop';
-import { intervalCost, intervals, keyframes, memoryState, prefixTokens, recallStep, strategies } from './tabletop-memory';
-import { clearViewStep, placedCount, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
+import { keyframes, memoryState, recallStep, strategies } from './tabletop-memory';
+import { placedCount, tabletopBeats, tabletopHeight, tabletopWidth } from './tabletop-beats';
 
 const root = document.querySelector<HTMLDivElement>('#app');
 if (!root) throw new Error('Missing #app root element.');
@@ -12,11 +15,10 @@ const stageUnits = 100;
 const endOfTimeline = tabletopBeats.length * stageUnits;
 const stageDuration = 3600;
 const phaseTime = (step: number) => (step * stageDuration / 1000).toFixed(1);
-const intervalTime = (first: number, end: number) => `${phaseTime(first)}–${phaseTime(end)} s`;
 const labels = { pending: 'Pending', current: 'Current', kept: 'Available', dropped: 'Dropped' };
 
 const groups = [
-  { title: 'Simulation', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
+  { title: 'Long-horizon LIBERO-10', numbers: [['−52.4%', 'Input tokens'], ['−24.4%', 'Latency'], ['+8.3 pp', 'Success rate']] },
   { title: 'Real world', numbers: [['−71.9%', 'Input tokens'], ['−52.5%', 'Latency'], ['69.7% → 85.0%', 'Success rate']] },
 ];
 const comparisons = {
@@ -30,25 +32,22 @@ root.innerHTML = `
   <header class="top"><div class="shell header">
     <a class="wordmark" href="#top">SKIM<span>.</span></a>
     <nav aria-label="Page sections">
-      <a href="#glance">At a Glance</a><a href="#method">Method</a><a href="#context">Context</a><a href="#results">Results</a>
+      <a href="#glance">At a Glance</a><a href="#method">Method</a><a href="#experiments">Performance</a><a href="#results">Results</a>
     </nav>
     <button class="motion-toggle" id="motion-toggle" type="button" aria-pressed="false">Pause motion</button>
   </div></header>
   <main id="main">
     <section class="hero" id="top" aria-labelledby="title">
       <div class="hero-wall" aria-hidden="true">
-        ${[2, 1, 7, 4, 6, 5, 4, 8, 6, 3, 7, 3, 1, 2, 8].map((frame, index) => `
-          <div class="hero-tile${index === 7 ? ' hero-tile-focus' : ''}"><img data-hero-frame="${frame}" alt="" width="${tabletopWidth}" height="${tabletopHeight}"></div>
-        `).join('')}
+        ${records.map(record => `<div class="hero-tile request-wall-card" data-wall-record="${record.id}"><div><small>STATE ${String(record.id + 1).padStart(2, '0')} / ${record.modality}</small><strong>${record.title}</strong></div><canvas width="338" height="218" hidden></canvas></div>`).join('')}
       </div>
-      <div class="hero-film" aria-hidden="true"><canvas width="820" height="420"></canvas><p class="film-caption"></p><span class="film-time"></span></div>
       <div class="hero-tools"><button type="button" id="intro-skip">Skip intro ↓</button><button type="button" id="intro-replay">↻ Replay intro</button></div>
       <div class="shell hero-inner">
         <p class="eyebrow">SKIM / Selective Key Information Management</p>
         <div class="hero-title"><h1 id="title"><span>Selection,</span> <span>Not Compression</span></h1><div class="hero-mark" aria-hidden="true"><span>S</span><span>K</span><span>I</span><span>M</span><i>.</i></div></div>
         <p class="subtitle">Adaptive Context Management for Embodied Agents<br class="hero-break"> in Long-Horizon Manipulation</p>
-        <p class="insight">An early instruction can determine a late action. SKIM keeps that instruction available as the robot’s history grows.</p>
-        <div class="actions"><a class="button primary" href="#glance">Play the timeline <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
+        <p class="insight">Robots accumulate observations, plans and feedback as they act. SKIM selects the records the next decision needs instead of resending the entire history.</p>
+        <div class="actions"><a class="button primary" href="#glance">Explore memory selection <span aria-hidden="true">↓</span></a><a class="button" href="#results">View results</a></div>
         <details class="abstract"><summary>Abstract</summary><p>SKIM selects useful records from mixed-modal history and builds a model context with a stable prefix, selected records in chronological order, and the current observation. SKIM-Adapt adjusts retention over the course of the task.</p></details>
       </div>
     </section>
@@ -57,11 +56,10 @@ root.innerHTML = `
       <div class="strip-track"><div class="observation-line"><span>Observe</span></div></div>
       <p class="shell motion-note">Illustrative scenes from the tabletop replay.</p>
     </section>
-    <section class="shell section" id="glance">
-      <header class="section-head">
-        <p class="eyebrow">At a Glance</p><h2>A late decision can depend on an early cue.</h2>
-        <p class="intro">Sort three objects into three containers. Open the lids, clear the camera’s view, then use an instruction from the start to place the newly visible object.</p>
-      </header>
+    <section class="shell section" id="glance" aria-labelledby="glance-title">
+      <header class="section-head"><p class="eyebrow">At a Glance · Request by request</p><h2 id="glance-title">What belongs in the next request?</h2><p class="intro">Recent does not always mean useful. Follow the same history as a fixed window and a score-based selector decide what to send.</p></header>
+      ${requestDemoMarkup}
+      <details class="glance-details"><summary>Optional: tabletop action walkthrough</summary>
       <div class="timeline panel">
         <div class="tabletop-player" aria-label="Illustrative tabletop replay">
           <div class="timeline-row">
@@ -95,7 +93,7 @@ root.innerHTML = `
           </div>
           <div class="memory-flow-methods">
             ${strategies.map((method, strategy) => `<section class="memory-flow-method" data-flow-method="${strategy}" aria-labelledby="flow-method-${strategy}">
-              <header><h4 id="flow-method-${strategy}">${method}</h4><span class="memory-flow-budget"></span><span class="memory-flow-count" role="status"></span></header>
+              <header><h4 id="flow-method-${strategy}">${method}</h4><span class="memory-flow-count" role="status"></span></header>
               <div class="memory-flow-board" data-phase="timeline">
                 <ol class="memory-flow-grid" aria-label="${method} keyframes in chronological order">
                   ${keyframes.map((_, index) => `<li class="memory-flow-record" data-flow-record="${index}">
@@ -107,7 +105,7 @@ root.innerHTML = `
             </section>`).join('')}
           </div>
         </section>
-        <p class="motion-note">*Token budgets are illustrative and include the shared prompt.</p>
+        <details class="glance-details"><summary>Inspect individual memory records</summary>
         <section class="memory-inspector" aria-labelledby="memory-title">
           <h3 id="memory-title">Which records are in context?</h3>
           <p id="memory-stage" aria-live="polite"></p>
@@ -142,33 +140,22 @@ root.innerHTML = `
             </figcaption>
           </figure>
         </section>
-        <section class="interval-cost" aria-labelledby="cost-title">
-          <h3 id="cost-title">Estimated compute by interval</h3>
-          <div class="controls cost-controls" role="group" aria-label="Replay interval">
-            ${intervals.map((interval, index) => `<button type="button" data-interval="${index}" aria-pressed="false">
-              ${interval.name} <span>${intervalTime(interval.first, interval.end)}</span>
-            </button>`).join('')}
-          </div>
-          <p id="cost-summary" aria-live="polite"></p>
-          <div class="cost-scroll" role="region" aria-label="Interval compute comparison" tabindex="0">
-            <table class="cost-table">
-              <thead><tr><th scope="col">Strategy</th><th scope="col">Input tokens</th><th scope="col">Attention work (proxy)</th></tr></thead>
-              <tbody id="cost-rows"></tbody>
-            </table>
-          </div>
-          <details class="cost-method"><summary>How the estimate is calculated</summary>
-            <p>Each stage makes one hypothetical model request. Each request includes a ${prefixTokens}-token shared prompt plus its available records. The routing rule is budgeted at 48 tokens. Each illustrated visual record uses 192–224 tokens. Input tokens are summed over the selected interval.</p>
-            <p>Attention work sums <code>n × (n + 1) / 2</code> token pairs per request for dense causal attention at input length <code>n</code>. This estimate assumes no cache reuse and excludes generation and tool calls. The values illustrate how retained records affect the input budget.</p>
-          </details>
+        </details>
+        <p class="timeline-note">One animated action sequence illustrates how the three policies retain history; it is not three recorded runs.</p>
+        <section class="demo-metrics" hidden aria-labelledby="demo-metrics-title">
+          <div class="replay-head"><div><p class="eyebrow">Qualitative comparison · not measured</p><h3 id="demo-metrics-title">How much context stays in play?</h3></div></div>
+          <div class="pixel-vessels demo-vessels">${strategies.map((label, i) => `<figure class="pixel-vessel demo-vessel-${i}"><figcaption><strong>${label}</strong></figcaption><div class="pixel-tank" aria-hidden="true"><div class="pixel-grid"></div></div><p class="pixel-state"></p></figure>`).join('')}</div>
+          <p class="motion-note">The stacks illustrate relative input-token load at each task stage. They do not count or align model requests. The same task can take different actions and a different number of requests under each policy.</p>
         </section>
-        <p class="timeline-note">Illustrative replay and compute estimates. The scene follows SKIM; the comparison applies three retention rules to the same records.</p>
       </div>
+      </details>
     </section>
     <section class="shell section" id="method">
       <header class="section-head">
         <p class="eyebrow">Method</p><h2>Select the useful records. Keep the prefix stable.</h2>
         <p class="intro">SKIM scores a mixed history, preserves the order of the selected records, and adjusts how much to keep as the task changes.</p>
       </header>
+      ${import.meta.env.DEV ? `<figure class="panel paper-teaser"><img src="${import.meta.env.BASE_URL}private-replay/figure1-overview.png" width="1320" height="707" loading="lazy" alt="SKIM framework overview showing how selected multimodal history and the current observation follow a stable prefix in the agent’s next request."><figcaption><strong>Figure 1 · Overview of SKIM.</strong> The framework selects key multimodal history behind a stable prefix to form a compact decision context for a frozen embodied agent. The current observation is kept intact.</figcaption></figure>` : ''}
       <figure class="panel context-figure">
         <figcaption>How SKIM builds the next context</figcaption>
         <div class="context-compose">
@@ -195,16 +182,18 @@ root.innerHTML = `
       <div id="stage-ring" hidden><div class="stage-ring-camera"><div class="stage-ring"></div></div><div class="ring-tools"><button type="button" class="button" data-ring-turn="-1" aria-label="Turn stage library left">←</button><p>Drag to spin · select a stage to play</p><button type="button" class="button" data-ring-turn="1" aria-label="Turn stage library right">→</button></div></div>
     </section>
     <section class="shell section" id="experiments">
-      <header class="section-head"><p class="eyebrow">Overview &amp; Experiments</p><h2>From tabletop to simulation</h2></header>
+      <header class="section-head"><p class="eyebrow">Policy Performance</p><h2>Fewer tokens. Lower latency.</h2></header>
+      ${import.meta.env.DEV ? '<p class="actions"><a class="button" href="#libero">Input tokens · LIBERO-10-Pro ↓</a><a class="button" href="#robocasa">Request latency · RoboCasa ↓</a></p>' : ''}
       <div class="grid two">
-        <article class="panel"><h3>Real-world policy</h3><p>Organize Tabletop is a long-horizon task that requires the robot to arrange 12 objects. The README summarizes the task-level token and latency comparison below.</p><p class="status">Task recordings and synchronized camera views pending.</p><a href="#context">See the tabletop totals ↓</a></article>
-        <article class="panel"><h3>Simulation baselines</h3><p>The planned comparison pairs Full History, Sliding Window, Agent Self-Summarization and SKIM on one task with the same starting state.</p><p class="status">Synchronized comparison recordings pending.</p><a href="#results">See the reported simulation results ↓</a></article>
+        <article class="panel"><h3>Real-world policy</h3><p>Organize Tabletop is a long-horizon task that requires the robot to arrange 12 objects. The paper reports the task-level token and latency comparison below.</p><p class="status">Task recordings and synchronized camera views pending.</p><a href="#context">See the tabletop totals ↓</a></article>
+        <article class="panel"><h3>Simulation baselines</h3><p>${import.meta.env.DEV ? 'The two recorded examples compare Full History with NC on independently executed trajectories for the same task and seed. ' : ''}The Sliding Window comparison above illustrates how a fixed window selects history.</p><a href="#results">See the reported simulation results ↓</a></article>
       </div>
     </section>
+    ${import.meta.env.DEV ? '<section class="shell section recorded-replay" id="libero" aria-labelledby="libero-title"><h2 id="libero-title">LIBERO-10-Pro replay</h2><p class="intro">Loading local preview…</p></section><section class="shell section recorded-replay" id="robocasa" aria-labelledby="robocasa-title"><h2 id="robocasa-title">RoboCasa Composite-Seen replay</h2><p class="intro">Loading local preview…</p></section>' : ''}
     <section class="shell section" id="context">
       <header class="section-head">
-        <p class="eyebrow">Context Consumption</p><h2>How much context does one tabletop task use?</h2>
-        <p class="intro">Organize Tabletop / 12-Object Arrangement. Approximate totals reported in the project README. Per-step traces, retained-record counts and episode identifiers are pending.</p>
+        <p class="eyebrow">Context Consumption</p><h2>Real-robot context consumption</h2>
+        <p class="intro">Organize Tabletop / 12-Object Arrangement. Approximate totals for a single example reported in the paper (§IV-C). Real-robot rollout footage is pending.</p>
       </header>
       <div class="panel chart-panel">
         <div class="controls metric-controls" role="group" aria-label="Comparison metric">
@@ -217,13 +206,33 @@ root.innerHTML = `
     <section class="shell section" id="results">
       <header class="section-head">
         <p class="eyebrow">Results</p><h2>Less context, higher task success.</h2>
-        <p class="intro">Aggregate values reported in the project README. Original figures, full tables and ablations are pending.</p>
+        <p class="intro">Paper §IV: long-horizon LIBERO-10 simulation and the real-world evaluation. Simulation success rates use all valid episodes; efficiency uses matched successful episodes (Table I).</p>
       </header>
       <div class="grid two">${groups.map(group => `
         <article class="panel results"><h3>${group.title}</h3>
           <dl>${group.numbers.map(([value, label]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
         </article>`).join('')}
       </div>
+      <details class="paper-results"><summary>Simulation breakdown · Paper Table I</summary>
+        <div class="cost-scroll" role="region" aria-label="Simulation results" tabindex="0"><table class="cost-table">
+          <thead><tr><th scope="col">Suite / paradigm</th><th scope="col">Success (%)</th><th scope="col">Input tokens (k)</th><th scope="col">Latency (s)</th></tr></thead><tbody>
+            ${[
+              ['LIBERO Object · Policy Orch.', '100 → 98.33', '398.28 → 229.90', '164.63 → 139.66'],
+              ['LIBERO Object · Agent-as-Policy', '100 → 100', '389.67 → 234.01', '115.77 → 99.94'],
+              ['LIBERO Object · Code-as-Policy', '100 → 100', '182.67 → 137.14', '153.86 → 135.40'],
+              ['LIBERO-10 · Policy Orch.', '61.67 → 73.33', '820.41 → 369.21', '299.06 → 218.07'],
+              ['LIBERO-10 · Agent-as-Policy', '80 → 80', '1257.68 → 467.32', '252.34 → 178.16'],
+              ['LIBERO-10 · Code-as-Policy', '51.67 → 65', '407.09 → 247.14', '271.01 → 225.51'],
+              ['RoboCasa Atomic · Policy Orch.', '73.89 → 72.22', '128.56 → 108.81', '103.82 → 95.90'],
+              ['RoboCasa Atomic · Agent-as-Policy', '20 → 22.22', '586.86 → 416.86', '210.45 → 185.08'],
+              ['RoboCasa Composite-Seen · Policy Orch.', '21.25 → 21.25', '299.48 → 226.22', '226.17 → 189.11'],
+              ['RoboCasa Composite-Seen · Agent-as-Policy', '6.25 → 6.25', '1058.19 → 721.64', '371.42 → 353.58'],
+            ].map(([task, ...values]) => `<tr><th scope="row">${task}</th>${values.map(value => `<td>${value}</td>`).join('')}</tr>`).join('')}
+          </tbody></table></div><p>Each cell reads Full History → SKIM-Zero.</p>
+      </details>
+      <details class="paper-results"><summary>Adaptive retention · Paper Table II</summary>
+        <p>On in-distribution LIBERO-10 tasks, SKIM-Adapt matches the high-coverage preset’s 100% success (331.57k → 277.54k input tokens; 234.13 → 174.34 s). Out of distribution, the corresponding comparison is 66.67% → 62.96% success, 287.96k → 255.54k input tokens, and 250.25 → 241.91 s.</p>
+      </details>
     </section>
     <section class="shell section" id="conclusion">
       <header class="section-head">
@@ -250,9 +259,6 @@ const frameDetail = root.querySelector<HTMLElement>('#frame-detail')!;
 const memoryStatus = root.querySelector<HTMLUListElement>('#memory-status')!;
 const frameButtons = root.querySelectorAll<HTMLButtonElement>('[data-frame]');
 const lanes = root.querySelectorAll<HTMLTableRowElement>('[data-lane]');
-const intervalButtons = root.querySelectorAll<HTMLButtonElement>('[data-interval]');
-const costSummary = root.querySelector<HTMLElement>('#cost-summary')!;
-const costRows = root.querySelector<HTMLTableSectionElement>('#cost-rows')!;
 
 const snapshot = document.createElement('canvas');
 const renderSnapshot = createTabletopScene(snapshot, 1);
@@ -280,9 +286,7 @@ const images = keyframes.map((frame, index) => {
 
 const siteMotion = createSiteMotion(root, images);
 
-root.querySelectorAll<HTMLImageElement>('[data-hero-frame]').forEach(image => {
-  image.src = images[Number(image.dataset.heroFrame)].full;
-});
+
 
 let retentionWindow = 3;
 function selectFrame(record: number, step: number) {
@@ -292,7 +296,7 @@ function selectFrame(record: number, step: number) {
   frameFocus.style.left = `${frame.focus[0]}%`;
   frameFocus.style.top = `${frame.focus[1]}%`;
   frameFocus.classList.toggle('rule-focus', record === 0);
-  frameTime.textContent = `${phaseTime(record)} s · ${frame.tokens} illustrative tokens`;
+  frameTime.textContent = `${phaseTime(record)} s`;
   frameTitle.textContent = frame.title;
   frameDetail.textContent = frame.detail;
   memoryStatus.innerHTML = strategies.map((method, index) => {
@@ -323,25 +327,25 @@ function renderMemory(step: number) {
   selectFrame(step >= recallStep ? 0 : step, step);
 }
 
-let shownInterval = -1;
-function renderCosts(step: number) {
-  const index = intervals.findIndex(({ first, end }) => step >= first && step < end);
-  if (index === shownInterval) return;
-  shownInterval = index;
-  const { first, end } = intervals[index];
-  intervalButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(index === i)));
-  costSummary.textContent = `${intervalTime(first, end)} · ${end - first} hypothetical requests · illustrative estimate`;
-  const totals = strategies.map((_, method) => intervalCost(method, first, end, retentionWindow));
-  costRows.innerHTML = totals.map(({ tokens, pairs }, method) => `
-    <tr><th scope="row">${strategies[method]}</th>
-      <td><span>${tokens.toLocaleString('en-US')}</span><span class="cost-meter" aria-hidden="true"><i style="width:${tokens / totals[0].tokens * 100}%"></i></span></td>
-      <td>${(pairs / 1_000_000).toFixed(2)}M <small>pairs</small></td>
-    </tr>`).join('');
-}
-
-function renderStage(index: number) {
-  renderMemory(index);
-  renderCosts(index);
+const demoMetrics = root.querySelector<HTMLElement>('.demo-metrics')!;
+const demoVessels = [...demoMetrics.querySelectorAll<HTMLElement>('.pixel-vessel')];
+const demoPainters = demoVessels.map(createPixelStack);
+const demoDescriptions = ['Keeps the full history', 'Keeps only recent records', 'Keeps selected records'];
+let demoKey = '';
+function renderDemoMetrics(step: number, animate: boolean) {
+  if (demoMetrics.hidden) return;
+  const key = `${step}:${retentionWindow}`;
+  if (key === demoKey) return;
+  demoKey = key;
+  demoVessels.forEach((vessel, strategy) => {
+    // Equal visual weights show retained context, not token counts or completed API calls.
+    const shown = keyframes.filter((_, record) => {
+      const state = memoryState(strategy, step, record, retentionWindow);
+      return state === 'kept' || state === 'current';
+    }).length;
+    demoPainters[strategy](16 + 20 * shown, 1, animate && root!.querySelector('#motion-toggle')?.getAttribute('aria-pressed') !== 'true');
+    vessel.querySelector('.pixel-state')!.textContent = demoDescriptions[strategy];
+  });
 }
 
 const comparison = root.querySelector<HTMLDivElement>('#comparison')!;
@@ -389,19 +393,18 @@ function showPosition(next: number) {
   if (sortCount.textContent !== count) sortCount.textContent = count;
   replayClocks.forEach(display => { if (display.textContent !== clock) display.textContent = clock; });
   const sceneTime = motionPreference.matches && next < endOfTimeline ? index : next / stageUnits;
-  const cylinderVisible = drawTabletop(sceneTime);
+  drawTabletop(sceneTime);
   siteMotion.syncReplay(index, retentionWindow, next === endOfTimeline);
-  const memory = index === clearViewStep && cylinderVisible
-    ? 'Camera view clear · cylinder revealed'
-    : tabletopBeats[index].memory;
+  const memory = tabletopBeats[index].memory;
   if (robotMemory.textContent !== memory) robotMemory.textContent = memory;
-  const action = next === endOfTimeline ? 'Sorting complete · lids A and C closed' : tabletopBeats[index].action;
+  const action = next === endOfTimeline ? 'Complete · all three objects sorted' : tabletopBeats[index].action;
+  renderDemoMetrics(index, playback !== undefined);
   if (robotAction.textContent !== action) robotAction.textContent = action;
   if (index === currentStage) return;
 
   currentStage = index;
   timelineRanges.forEach(range => range.setAttribute('aria-valuetext', tabletopBeats[index].name));
-  renderStage(index);
+  renderMemory(index);
 }
 
 function stopPlayback() {
@@ -415,8 +418,8 @@ function stopPlayback() {
 }
 
 function seekPosition(next: number) {
-  showPosition(next);
   stopPlayback();
+  showPosition(next);
 }
 
 function togglePlayback() {
@@ -448,10 +451,6 @@ frameButtons.forEach((button, index) => button.addEventListener('click', () => {
   stopPlayback();
   selectFrame(index, currentStage);
 }));
-intervalButtons.forEach((button, index) => button.addEventListener('click', () => {
-  seekPosition(intervals[index].first * stageUnits);
-}));
-
 const metricButtons = root.querySelectorAll<HTMLButtonElement>('[data-metric]');
 metricButtons.forEach(button => button.addEventListener('click', () => {
   metricButtons.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
@@ -462,10 +461,33 @@ root.querySelector<HTMLInputElement>('#window-size')!.addEventListener('input', 
   retentionWindow = (event.target as HTMLInputElement).valueAsNumber;
   root.querySelector<HTMLOutputElement>('#window-value')!.textContent = `${retentionWindow} records`;
   renderMemory(currentStage);
-  shownInterval = -1;
-  renderCosts(currentStage);
+  renderDemoMetrics(currentStage, false);
   siteMotion.syncReplay(currentStage, retentionWindow, position === endOfTimeline);
 });
 
+mountRequestDemo(root);
 showPosition(0);
 renderComparison('tokens');
+
+const memoryFlow = root.querySelector<HTMLElement>('#memory-flow')!;
+function revealMemoryFlow() {
+  if (location.hash !== '#memory-flow') return;
+  memoryFlow.closest('details')!.open = true;
+  requestAnimationFrame(() => memoryFlow.scrollIntoView({ behavior: 'instant' }));
+}
+revealMemoryFlow();
+window.addEventListener('hashchange', revealMemoryFlow);
+
+// Keep the unpublished episodes out of the production build.
+if (import.meta.env.DEV) {
+  const renderer = import('./libero-replay');
+  for (const id of ['libero', 'robocasa'] as const) {
+    const replay = document.querySelector<HTMLElement>(`#${id}`)!;
+    void renderer.then(async ({ mountRecordedReplay }) => {
+      await mountRecordedReplay(replay, id);
+      if (location.hash === `#${id}`) replay.scrollIntoView({ behavior: 'instant' });
+    }).catch(() => {
+      replay.querySelector('.intro')!.textContent = 'The local replay assets could not be loaded.';
+    });
+  }
+}

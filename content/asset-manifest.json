@@ -17,9 +17,47 @@
     "editableMethodDiagram": "sec/lac-figures-editable.drawio"
   },
   "expectedOutputs": {
-    "figures": ["public/assets/figures/figure1-overview.webp","public/assets/figures/figure2-motivation.webp","public/assets/figures/figure3-framework.webp","public/assets/figures/figure4-real-world.webp"],
-    "media": ["public/media/hero/best-real-world-loop.mp4","public/media/policy/policy-main.mp4","public/media/baselines/full-history.mp4","public/media/baselines/sliding-window.mp4","public/media/baselines/self-summarization.mp4","public/media/baselines/skim.mp4"],
-    "data": ["public/data/context-consumption.csv"]
+    "figures": [
+      "public/assets/figures/figure1-overview.webp",
+      "public/assets/figures/figure2-motivation.webp",
+      "public/assets/figures/figure3-framework.webp",
+      "public/assets/figures/figure4-real-world.webp"
+    ],
+    "media": [
+      "public/media/hero/best-real-world-loop.mp4",
+      "public/media/policy/policy-main.mp4",
+      "public/media/baselines/full-history.mp4",
+      "public/media/baselines/sliding-window.mp4",
+      "public/media/baselines/self-summarization.mp4",
+      "public/media/baselines/skim.mp4"
+    ],
+    "data": [
+      "public/data/context-consumption.csv"
+    ]
   },
-  "missingSourceMaterial": ["Hero real-world background video","Policy task video","Head and wrist camera videos","Synchronized simulation baseline videos","Raw per-step token, latency, and retention logs","Standalone SKIM logo asset","Method animation frames","Final author metadata and BibTeX"]
+  "missingSourceMaterial": [
+    "Hero real-world background video",
+    "Policy task video",
+    "Head and wrist camera videos",
+    "Synchronized simulation baseline videos",
+    "Raw per-step token, latency, and retention logs",
+    "Standalone SKIM logo asset",
+    "Method animation frames",
+    "Final author metadata and BibTeX"
+  ],
+  "localPreviewAssets": {
+    "methodTeaser": {
+      "export": "private-replay/figure1-overview.png",
+      "source": "SKIM_RSS2027.pdf, Fig. 1 (p. 1)",
+      "production": false
+    },
+    "recordedSimulation": {
+      "cases": [
+        "LIBERO-10-Pro",
+        "RoboCasa Composite-Seen"
+      ],
+      "production": false
+    },
+    "realRobotRollout": "pending"
+  }
 }

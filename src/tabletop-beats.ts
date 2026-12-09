@@ -1,20 +1,19 @@
 export const tabletopBeats = [
-  { name: 'Read task', action: 'Reading the routing rule', memory: 'Ring → A · Cube → B · Cylinder → C', explanation: 'The robot sees two objects and an opaque divider. The routing rule gives all three destinations up front.', key: true },
-  { name: 'Open A', action: 'Lifting the lid on A', memory: 'A has a hinged lid.', explanation: 'The robot grips the handle and swings open container A before moving the ring.', key: false },
-  { name: 'Place ring', action: 'Placing the ring in A', memory: 'Ring → A', explanation: 'The robot lifts the ring over the rim and releases it inside A.', key: false },
-  { name: 'Close A', action: 'Closing the lid on A', memory: 'Ring inside A · placement recorded', explanation: 'The lid closes over the ring. Its placement is now part of task history.', key: true },
-  { name: 'Place cube', action: 'Placing the cube in B', memory: 'Cube → B', explanation: 'Container B is already open. The robot carries the cube to B and releases it.', key: true },
-  { name: 'Clear view', action: 'Moving the divider aside', memory: 'The divider blocks the camera’s view.', explanation: 'The arm lifts the divider out of the sightline. A cylinder comes into view behind it.', key: false },
-  { name: 'Open C', action: 'Lifting the lid on C', memory: 'The cylinder is now visible.', explanation: 'The robot opens C. The cylinder is visible now, but the image alone gives no destination.', key: true },
-  { name: 'Place cylinder', action: 'Placing the cylinder in C', memory: 'Earlier routing rule recalled · Cylinder → C', explanation: 'SKIM uses the instruction from the first step to route the newly visible cylinder to C.', key: true },
-  { name: 'Close C', action: 'Closing the lid on C', memory: 'Ring in A · Cube in B · Cylinder in C', explanation: 'The robot closes C. A and C are closed, B remains open, and all three objects are sorted.', key: false },
+  { name: 'Read task', action: 'Read the three destinations', memory: 'Ring → A · Cube → B · Cylinder → C', key: true },
+  { name: 'Pick ring', action: 'Grip and lift the ring', memory: 'Ring grasped', key: false },
+  { name: 'Place ring', action: 'Carry the ring to A and release', memory: 'Ring in A · placement recorded', key: false },
+  { name: 'Pick cube', action: 'Grip and lift the cube', memory: 'Ring in A · cube grasped', key: true },
+  { name: 'Place cube', action: 'Carry the cube to B and release', memory: 'Cube in B · placement recorded', key: false },
+  { name: 'Pick cylinder', action: 'Grip and lift the cylinder', memory: 'Cube in B · cylinder grasped', key: true },
+  { name: 'Place cylinder', action: 'Carry the cylinder to C and release', memory: 'Cylinder in C · placement recorded', key: false },
+  { name: 'Verify placements', action: 'Check all three destinations', memory: 'Ring in A · Cube in B · Cylinder in C', key: true },
+  { name: 'Finish', action: 'Return the gripper to rest', memory: 'All three placements verified', key: false },
 ] as const;
 
 export const placementFraction = .80;
-export const clearViewStep = 5;
 export const tabletopWidth = 820;
 export const tabletopHeight = 420;
 
 export function placedCount(time: number) {
-  return [2, 4, 7].filter(step => time >= step + placementFraction).length;
+  return [2, 4, 6].filter(step => time >= step + placementFraction).length;
 }

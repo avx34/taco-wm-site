@@ -62,7 +62,7 @@ export function createStageLibrary(root: HTMLElement, images: SceneImage[], moti
     fraction = 0;
     dialog.dataset.stage = String(stage);
     dialog.querySelector('#viewer-title')!.textContent = tabletopBeats[stage].name;
-    dialog.querySelector('.viewer-detail')!.textContent = tabletopBeats[stage].explanation;
+    dialog.querySelector('.viewer-detail')!.textContent = tabletopBeats[stage].action;
     paint(); runPlayer();
   }
 

@@ -1,55 +1,15 @@
+import { paintFragments } from './memory-fragments';
 import type { MotionRuntime, SceneImage } from './site-motion';
-import { keyframes, memoryState, prefixTokens } from './tabletop-memory';
+import { keyframes, memoryState } from './tabletop-memory';
 
 type MemoryState = ReturnType<typeof memoryState>;
 const status = { pending: 'Upcoming', current: 'Current', kept: 'Retained', dropped: 'Dropped' };
-const imageWidth = 208;
-const imageHeight = 122;
-const edgeX = 65;
-const edgeY = 48;
-const fragmentSize = 8;
-const fragments = Array.from({ length: Math.ceil(imageHeight / fragmentSize) }, (_, row) =>
-  Array.from({ length: imageWidth / fragmentSize }, (_, column) => {
-    const x = column * fragmentSize;
-    const y = row * fragmentSize;
-    const variation = ((row * 37 + column * 17) % 43) / 42;
-    return {
-      x, y, height: Math.min(fragmentSize, imageHeight - y),
-      delay: (1 - x / imageWidth) * .26 + variation * .18,
-      driftX: 12 + variation * 51,
-      driftY: -14 - ((row * 19 + column * 29) % 34),
-      spark: (row * 3 + column * 7) % 13 === 0,
-    };
-  }),
-).flat();
-
-function paintFragments(canvas: HTMLCanvasElement, image: HTMLImageElement, elapsed: number) {
-  const context = canvas.getContext('2d')!;
-  context.clearRect(0, 0, canvas.width, canvas.height);
-  context.fillStyle = '#ffb3a1';
-  for (const tile of fragments) {
-    const progress = Math.max(0, (elapsed - tile.delay) / (1 - tile.delay));
-    const travel = progress * (.55 + progress * .45);
-    const x = Math.round(edgeX + tile.x + tile.driftX * travel);
-    const y = Math.round(edgeY + tile.y + tile.driftY * travel);
-    const size = 1 - .7 * progress;
-    context.globalAlpha = 1 - progress;
-    context.drawImage(image, tile.x, tile.y, fragmentSize, tile.height, x, y, Math.ceil(fragmentSize * size), Math.ceil(tile.height * size));
-    if (tile.spark && progress > .06) {
-      context.globalAlpha = (1 - progress) * .55;
-      context.fillRect(x, y, Math.ceil(4 * size), Math.ceil(4 * size));
-    }
-  }
-  context.globalAlpha = 1;
-}
-
 export function createMemoryFlow(root: HTMLElement, images: SceneImage[], motion: MotionRuntime) {
   const section = root.querySelector<HTMLElement>('#memory-flow')!;
   const methods = [...section.querySelectorAll<HTMLElement>('[data-flow-method]')].map(element => ({
     strategy: Number(element.dataset.flowMethod),
     board: element.querySelector<HTMLElement>('.memory-flow-board')!,
     count: element.querySelector<HTMLElement>('.memory-flow-count')!,
-    budget: element.querySelector<HTMLElement>('.memory-flow-budget')!,
     stack: element.querySelector<HTMLElement>('.memory-flow-stack')!,
     deck: element.querySelector<HTMLElement>('.memory-flow-deck')!,
     states: [] as MemoryState[],
@@ -139,8 +99,6 @@ export function createMemoryFlow(root: HTMLElement, images: SceneImage[], motion
       method.count.textContent = complete
         ? `${retained.length} / ${method.records.length} in final stack`
         : `${retained.length} / ${stage + 1} in context`;
-      const tokens = retained.reduce((total, record) => total + keyframes[record].tokens, prefixTokens);
-      method.budget.textContent = `${tokens.toLocaleString('en-US')} tokens*`;
       if (complete) assemble(method, retained, animate && assembleNow);
       else {
         method.stack.hidden = true;

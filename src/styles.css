@@ -287,3 +287,40 @@ details > p { margin-top: 14px; color: var(--muted); font-size: 14px; }
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Compact animated task with a common accumulation scale. */
+#glance { padding-block: clamp(48px, 7vw, 88px) 16px; }
+#glance .section-head { margin-bottom: 20px; }
+#glance h2 { font-size: clamp(34px, 5vw, 76px); }
+#glance .intro { margin-top: 12px; }
+#glance .timeline { width: min(100%, 960px); }
+#glance .timeline-row { margin-bottom: 12px; }
+.demo-metrics { margin-top: 20px; }
+.demo-metrics .replay-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.demo-metrics .eyebrow { margin-bottom: 5px; }
+.glance-details { margin-top: 16px; border-top: 1px solid var(--line); }
+.glance-details > summary { padding-block: 12px 4px; }
+.pixel-scale { margin-top: 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); font: 500 11px/1.5 var(--mono); }
+.pixel-vessels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 2vw, 20px); margin: 8px 0 12px; }
+.pixel-vessel { --grain: var(--replay-full); min-width: 0; margin: 0; padding: clamp(8px, 2vw, 22px); background: var(--tile); border: 1px solid var(--line); border-radius: 14px; }
+.pixel-vessel-1 { --grain: var(--replay-selected); }
+.pixel-vessel figcaption { display: flex; align-items: baseline; gap: 7px; min-height: 3em; font-size: clamp(12px, 1.5vw, 16px); }
+.pixel-key { flex: 0 0 9px; height: 9px; border-radius: 2px; background: var(--grain); }
+.pixel-vessel-1 .pixel-key, .pixel-vessel-1 .pixel-grain { background: repeating-linear-gradient(135deg, var(--grain) 0 3px, color-mix(in srgb, var(--grain), black 35%) 3px 5px); }
+.pixel-total { font: 650 clamp(14px, 3vw, 35px)/1.2 var(--display); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pixel-tank { position: relative; isolation: isolate; overflow: hidden; margin-top: 10px; padding: 10px 6px 6px; border: 1px solid var(--line-strong); border-top: 1px dashed var(--line-strong); border-radius: 4px 4px 12px 12px; background: radial-gradient(ellipse at top, color-mix(in srgb, var(--grain) 9%, #080809), #080809 75%); }
+.pixel-grid { display: grid; grid-template: repeat(14, minmax(0, 1fr)) / repeat(16, minmax(0, 1fr)); gap: 2px; height: clamp(104px, 22vw, 230px); }
+.pixel-grain { min-width: 0; min-height: 0; border-radius: 2px; background: var(--grain); }
+.pixel-vessel .pixel-state { margin: 9px 0 0; color: var(--muted); font: 500 11px/1.4 var(--mono); }
+@media (forced-colors: active), print { .pixel-grain, .pixel-key { forced-color-adjust: none; background: CanvasText; } .pixel-vessel-1 .pixel-grain, .pixel-vessel-1 .pixel-key { background: Canvas; border: 1px solid CanvasText; } }
+
+#glance { --replay-full: #338ced; --replay-selected: #e76624; }
+.demo-vessels { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.demo-vessels .pixel-vessel { padding: clamp(6px, 1.5vw, 16px); }
+.demo-vessels .pixel-total { font-size: clamp(12px, 2.4vw, 29px); }
+.demo-vessels .pixel-grid { height: clamp(75px, 12vw, 130px); }
+.demo-vessel-1 { --grain: #e76624; }
+.demo-vessel-2 { --grain: #00a888; }
+.demo-vessel-1 .pixel-grain { background: repeating-linear-gradient(135deg, var(--grain) 0 3px, #080809 3px 4px); }
+.demo-vessel-2 .pixel-grain { border: 1px solid var(--grain); background: transparent; }
+@media (max-width: 480px) { .demo-vessels .pixel-grid { gap: 1px; } .demo-vessels .pixel-tank { padding-inline: 3px; } }

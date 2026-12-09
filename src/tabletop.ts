@@ -2,7 +2,6 @@ import { placementFraction, tabletopBeats, tabletopHeight, tabletopWidth } from 
 
 import { createDepthView, type Point } from './tabletop-depth';
 type ObjectName = 'ring' | 'cube' | 'cylinder';
-type Part = ObjectName | 'divider' | 'lidA' | 'lidC';
 
 const shoulder: Point = [-1.84, .56, -.41];
 const home: Point = [-1.14, .7, .39];
@@ -11,11 +10,8 @@ const containers = {
   B: [1.74, 0, .08],
   C: [1.45, 0, 1.18],
 } satisfies Record<string, Point>;
-const foot = { w: .34, d: .32, h: .32 };
+const foot = { w: .34, d: .32, h: .055 };
 const floor = .028;
-const openAngle = 1.87;
-const dividerStart: Point = [.28, 0, -.08];
-const dividerEnd: Point = [-.94, 0, -1.41];
 const ringHeight = .072;
 const cubeSize = .212;
 const cylinderHeight = .249;
@@ -45,78 +41,49 @@ const mix = (a: Point, b: Point, t: number): Point => [
   a[2] + (b[2] - a[2]) * t,
 ];
 const lift = ([x, y, z]: Point, amount: number): Point => [x, y + amount, z];
-function lidTip(part: 'lidA' | 'lidC', angle: number): Point {
-  const [x, , z] = part === 'lidA' ? containers.A : containers.C;
-  return [x, foot.h + .10 + .59 * Math.sin(angle), z - foot.d + .59 * Math.cos(angle)];
-}
-
 function carry(a: Point, b: Point, t: number, height: number) {
   const horizontal = ease((t - .18) / .64);
   const vertical = Math.min(ease(t / .22), ease((1 - t) / .22));
   return lift(mix(a, b, horizontal), height * vertical);
 }
 
-type Job =
-  | { part: ObjectName | 'divider'; path: (progress: number) => Point; handle: number }
-  | { part: 'lidA' | 'lidC'; start: number; end: number };
-
-const jobs: readonly (Job | undefined)[] = [
-  undefined,
-  { part: 'lidA', start: 0, end: openAngle },
-  { part: 'ring', path: t => carry(objectStart.ring, objectEnd.ring, t, .57), handle: .16 },
-  { part: 'lidA', start: openAngle, end: 0 },
-  { part: 'cube', path: t => carry(objectStart.cube, objectEnd.cube, t, .61), handle: .27 },
-  { part: 'divider', path: t => carry(dividerStart, dividerEnd, t, .40), handle: .70 },
-  { part: 'lidC', start: 0, end: openAngle },
-  { part: 'cylinder', path: t => carry(objectStart.cylinder, objectEnd.cylinder, t, 1.04), handle: .30 },
-  { part: 'lidC', start: openAngle, end: 0 },
+const transfers: readonly { part: ObjectName; handle: number }[] = [
+  { part: 'ring', handle: .16 }, { part: 'cube', handle: .27 }, { part: 'cylinder', handle: .30 },
 ];
-
-function hand(job: Job, progress: number): Point {
-  if ('path' in job) return lift(job.path(progress), job.handle);
-  return lidTip(job.part, job.start + (job.end - job.start) * ease(progress));
-}
 
 function frameAt(time: number) {
   const index = Math.min(tabletopBeats.length - 1, Math.floor(time));
-  const phase = time - index;
-  const contact = .31;
-  const progress = Math.min(1, Math.max(0, (phase - contact) / (placementFraction - contact)));
+  const phase = Math.min(1, time - index);
   const objects: Record<ObjectName, Point> = { ...objectStart };
-  let divider = dividerStart;
-  const lids = { lidA: 0, lidC: 0 };
-
-  for (let i = 1; i <= index; i++) {
-    const job = jobs[i]!;
-    const t = i === index ? progress : 1;
-    if ('path' in job) {
-      const location = job.path(t);
-      if (job.part === 'divider') divider = location;
-      else objects[job.part] = location;
-    } else {
-      lids[job.part] = job.start + (job.end - job.start) * ease(t);
-    }
-  }
-
-  const active = jobs[index];
-  const previous = jobs[index - 1];
-  const rest = previous ? lift(hand(previous, 1), .24) : home;
-  const sweep: Point = [-.75, 1.04, .26];
-  let tip = mix(home, sweep, ease(phase));
-  if (active) {
-    const start = index === 1 ? sweep : rest;
-    if (phase < contact) {
-      const target = hand(active, 0);
-      tip = carry(start, target, phase / contact, .19);
-    } else if (phase < placementFraction) {
-      tip = hand(active, progress);
-    } else {
-      const placed = hand(active, 1);
-      tip = lift(placed, .24 * ease((phase - placementFraction) / (1 - placementFraction)));
-    }
-  }
-
-  return { index, tip, objects, divider, lids, active, closed: !!active && phase >= contact && phase < placementFraction };
+  let tip = home;
+  let activePart: ObjectName | undefined;
+  let closed = false;
+  const contact = .55;
+  const height = .46;
+  transfers.forEach(({ part, handle }, i) => {
+    const pick = i * 2 + 1;
+    const place = pick + 1;
+    const start = objectStart[part];
+    const dest = objectEnd[part];
+    const prior = transfers[i - 1];
+    const rest = prior ? lift(objectEnd[prior.part], prior.handle + .24) : home;
+    if (index === pick) {
+      activePart = part;
+      if (phase < contact) tip = carry(rest, lift(start, handle), phase / contact, .14);
+      else { objects[part] = lift(start, height * ease((phase - contact) / (1 - contact))); tip = lift(objects[part], handle); closed = true; }
+    } else if (index === place) {
+      activePart = part;
+      const t = Math.min(1, phase / placementFraction);
+      const [x, , z] = mix(start, dest, ease(t / .72));
+      objects[part] = [x, height + (dest[1] - height) * ease((t - .65) / .35), z];
+      closed = phase < placementFraction;
+      tip = lift(objects[part], handle + (closed ? 0 : .24 * ease((phase - placementFraction) / (1 - placementFraction))));
+    } else if (index > place) objects[part] = dest;
+  });
+  const rest = lift(objectEnd.cylinder, .54);
+  if (index === 7) tip = rest;
+  if (index === 8) tip = carry(rest, home, phase, .16);
+  return { tip, objects, activePart, closed };
 }
 
 export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = window.devicePixelRatio) {
@@ -189,20 +156,6 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
     for (const i of [0, 12]) stroke([bottom[i], top[i]], tone);
   }
 
-  function lid(p: Point, angle: number, name: 'lidA' | 'lidC', active: boolean) {
-    const [x, , z] = p;
-    const hinge = z - foot.d;
-    const edgeY = foot.h + 2 * foot.d * Math.sin(angle);
-    const edgeZ = hinge + 2 * foot.d * Math.cos(angle);
-    const tone = active ? color.teal : color.dim;
-    surface([
-      [x - foot.w, foot.h, hinge], [x + foot.w, foot.h, hinge],
-      [x + foot.w, edgeY, edgeZ], [x - foot.w, edgeY, edgeZ],
-    ], tone, color.panel);
-    const handle = lidTip(name, angle);
-    stroke([[x - .09, handle[1] - .05, handle[2]], [x + .09, handle[1] - .05, handle[2]]], tone, 1.8);
-  }
-
   function armLink(a: Point, b: Point, radius: number) {
     surface([
       lift(a, radius), lift(b, radius), lift(b, -radius), lift(a, -radius),
@@ -215,8 +168,7 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
   }
 
   return (time: number) => {
-    const { index, tip, objects, divider, lids, active, closed } = frameAt(time);
-    const activePart = active?.part;
+    const { tip, objects, activePart, closed } = frameAt(time);
     view.begin();
 
     for (let i = -6; i <= 5; i++) stroke([[i * .38, 0, -1.68], [i * .38, 0, 1.56]], color.grid);
@@ -225,30 +177,14 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
     stroke([...edges, edges[0]], color.dim);
 
     for (const [name, center] of Object.entries(containers)) {
-      const isTarget = (name === 'A' && (index >= 1 && index <= 3))
-        || (name === 'B' && index === 4) || (name === 'C' && index >= 6);
+      const isTarget = activePart !== undefined && activePart === transfers[['A', 'B', 'C'].indexOf(name)]?.part;
       box(center, foot.w, foot.d, foot.h, isTarget ? color.faintTeal : color.dim, true);
       label(name, [center[0] + .40, .16, center[2]], isTarget ? color.teal : color.line);
-    }
-
-    if (index === 7) {
-      const route = Array.from({ length: 17 }, (_, i) => carry(objectStart.cylinder, objectEnd.cylinder, i / 16, 1.04));
-      stroke(route, color.faintTeal, 1.4, true);
     }
 
     drawRing(objects.ring, activePart === 'ring' ? color.teal : color.pale);
     box(objects.cube, cubeSize / 2, cubeSize / 2, cubeSize, activePart === 'cube' ? color.teal : color.pale);
     drawCylinder(objects.cylinder, activePart === 'cylinder' ? color.teal : color.pale);
-
-    lid(containers.A, lids.lidA, 'lidA', activePart === 'lidA');
-    lid(containers.C, lids.lidC, 'lidC', activePart === 'lidC');
-    const [dx, dy, dz] = divider;
-    surface([
-      [dx - .37, dy, dz], [dx + .37, dy, dz],
-      [dx + .37, dy + .63, dz], [dx - .37, dy + .63, dz],
-    ], activePart === 'divider' ? color.teal : color.line, color.panel);
-    stroke([[dx - .30, dy + .14, dz], [dx + .30, dy + .14, dz]], color.dim);
-    label('DIVIDER', [dx - .29, dy + .40, dz + .004], color.line);
 
     const elbow: Point = [shoulder[0] + (tip[0] - shoulder[0]) * .47, 1.46 - .09 * tip[0], -.47];
     const wrist = lift(tip, .16);
@@ -261,19 +197,14 @@ export function createTabletopScene(canvas: HTMLCanvasElement, pixelRatio = wind
     joint(elbow, .069);
     joint(wrist, .049);
     stroke([wrist, tip], color.line, 1.4);
-    const acrossDepth = activePart === 'divider' || activePart === 'lidA' || activePart === 'lidC';
-    const grip = closed ? (acrossDepth ? .055 : activePart === 'ring' ? .15 : .112) : .205;
+    const grip = closed ? (activePart === 'ring' ? .15 : .112) : .205;
     const [tx, ty, tz] = tip;
-    const fingers: Point[] = acrossDepth
-      ? [[tx, ty, tz - grip], [tx, ty, tz + grip]]
-      : [[tx - grip, ty, tz], [tx + grip, ty, tz]];
+    const fingers: Point[] = [[tx - grip, ty, tz], [tx + grip, ty, tz]];
     stroke(fingers, color.pale, 1.4);
     for (const point of fingers) {
       stroke([point, lift(point, -.12)], closed ? color.teal : color.line, 1.65);
     }
     view.finish();
 
-    const cylinderTop = lift(objects.cylinder, cylinderHeight);
-    return [cylinderTop, ...circle(cylinderTop, .085)].some(view.pointVisible);
   };
 }
